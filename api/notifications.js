@@ -456,6 +456,76 @@ function buildHouseholdReminders({ config, expenses, today = new Date() }) {
     return out;
 }
 
+// Bills marked autoPost are recorded as expenses on (or after) their due day,
+// once per month, so nobody retypes the same rent or maintenance entry. Pure
+// for one household; autoPostDueBills below persists and notifies.
+function dueBillsToPost({ config, expenses, today = new Date() }) {
+    const bills = Array.isArray(config && config.recurringBills) ? config.recurringBills : [];
+    const day = today.getDate();
+    const month = today.getMonth() + 1;
+    const year = today.getFullYear();
+    const monthExpenses = (expenses || []).filter(e => {
+        if (!e.date || e.isDeleted) return false;
+        const d = new Date(e.date);
+        return !isNaN(d.getTime()) && (d.getMonth() + 1) === month && d.getFullYear() === year;
+    });
+    const first = (list, fallback) => (Array.isArray(list) && list.length && typeof list[0] === 'string') ? list[0] : fallback;
+    const out = [];
+    for (const bill of bills) {
+        if (!bill || bill.active === false || bill.autoPost !== true) continue;
+        const amount = Number(bill.approxAmount !== undefined ? bill.approxAmount : bill.budgetedAmount) || 0;
+        if (amount <= 0) continue;
+        if (day < clampDueDay(bill.dueDay, year, month)) continue;
+        if (monthExpenses.some(e => e.billId && e.billId === bill.id) || billLooksPaid(bill, monthExpenses)) continue;
+        out.push({
+            date: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+            amount,
+            category: bill.category || bill.name,
+            paidBy: bill.paidBy || first(config.familyMembers, 'Household'),
+            paidTo: bill.name,
+            vendor: bill.name,
+            paymentMethod: bill.paymentMethod || first(config.paymentMethods, 'UPI / GPay / PhonePe'),
+            splitBetween: first(config.splitRules, 'Household Expense'),
+            notes: `Auto-posted: ${bill.name} (due day ${bill.dueDay})`,
+            billId: bill.id
+        });
+    }
+    return out;
+}
+
+async function autoPostDueBills({ today = new Date() } = {}) {
+    let posted = 0;
+    let households = [];
+    try { households = storage.getAllHouseholds() || []; } catch (e) { households = []; }
+    for (const household of households) {
+        const householdId = household && household.householdId;
+        if (!householdId) continue;
+        let config, expenses;
+        try {
+            config = await storage.getHouseholdConfig(householdId);
+            expenses = await storage.getHouseholdExpenses(householdId);
+        } catch (e) { continue; }
+        for (const payload of dueBillsToPost({ config, expenses, today })) {
+            try {
+                const saved = await storage.saveHouseholdExpense(householdId, payload, 'AutoPost');
+                posted++;
+                await sendPushToHouseholdMembers({
+                    householdId,
+                    title: `\u{1F501} ${payload.paidTo} recorded automatically`,
+                    body: `\u20B9${payload.amount.toLocaleString('en-IN')} \u2022 ${payload.category}. Edit it in the ledger if the amount differs.`,
+                    url: '/#tab-expenses',
+                    tag: `autopost-${saved.id || Date.now()}`,
+                    type: 'EXPENSE_CREATE',
+                    amount: payload.amount
+                });
+            } catch (e) {
+                console.warn('[AutoPost] skipped', householdId, payload.paidTo, e.message);
+            }
+        }
+    }
+    return posted;
+}
+
 // Walk every household and dispatch its own reminders to its own members.
 //
 // This used to read one global config.json and all expenses regardless of
@@ -465,11 +535,14 @@ function buildHouseholdReminders({ config, expenses, today = new Date() }) {
 // the setInterval that called it never runs on a serverless host, so the scan
 // effectively never happened in production.
 async function checkAndSendScheduledReminders({ today = new Date() } = {}) {
+    // Runs before the subscription check: a bill is posted whether or not
+    // anyone has push turned on.
+    const autoPosted = await autoPostDueBills({ today });
     const subs = await readSubscriptions();
     // Same shape on every path, so a caller never has to handle two.
     if (!subs.length) {
         return {
-            status: 'no_subscriptions',
+            status: 'no_subscriptions', autoPosted,
             households: 0, evaluated: 0, sentCount: 0,
             pushAccepted: 0, pushFailed: 0, pushExpiredRemoved: 0,
             perHousehold: {}, subscribersCount: 0,
@@ -538,6 +611,7 @@ async function checkAndSendScheduledReminders({ today = new Date() } = {}) {
 
     return {
         status: 'ok',
+        autoPosted,
         households: households.length,
         evaluated,
         // Reminders dispatched (one per bill per day).
@@ -806,6 +880,8 @@ module.exports.recordHouseholdInAppNotification = recordHouseholdInAppNotificati
 module.exports.getHouseholdInAppNotifications = getHouseholdInAppNotifications;
 module.exports.checkAndSendScheduledReminders = checkAndSendScheduledReminders;
 module.exports.buildHouseholdReminders = buildHouseholdReminders;
+module.exports.dueBillsToPost = dueBillsToPost;
+module.exports.autoPostDueBills = autoPostDueBills;
 module.exports.REMINDER_LEAD_DAYS = REMINDER_LEAD_DAYS;
 module.exports.readSubscriptions = readSubscriptions;
 module.exports.writeSubscriptions = writeSubscriptions;

@@ -187,6 +187,7 @@
         a172: function (event) { downloadCompleteMonthlyBackup(); },
         a173: function (event) { openAddAccountFromSwitcher(); },
         a174: function (event) { applyQuickAddText(this.value); },
+        a175: function (event) { addStaffAdvance(event); },
     };
 
     // A click lands on the icon inside a button, not on the button, so the

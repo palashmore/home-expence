@@ -38,6 +38,12 @@ async function testSecurityHeaders() {
         assert(res.headers.get('x-frame-options') === 'DENY', `${p} carries X-Frame-Options`);
         assert(!!res.headers.get('referrer-policy'), `${p} carries Referrer-Policy`);
     }
+    // The worker proxies every page sub-resource through its own fetch(), which
+    // the worker script's CSP governs; with the page policy applied, the CDN
+    // scripts failed on every visit after the first.
+    const sw = await fetch(`${BASE_URL}/sw.js`);
+    assert(sw.status === 200 && !sw.headers.get('content-security-policy') && sw.headers.get('x-content-type-options') === 'nosniff',
+        'sw.js carries the other headers but no Content-Security-Policy');
 }
 
 async function testLoginThrottle() {

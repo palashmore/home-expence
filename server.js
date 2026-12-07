@@ -80,8 +80,13 @@ const CSP = [
     "form-action 'self'",
     "object-src 'none'"
 ].join('; ');
-function setSecurityHeaders(res) {
-    res.setHeader('Content-Security-Policy', CSP);
+function setSecurityHeaders(res, pathname) {
+    // Not on the service worker: its fetch handler proxies every sub-resource
+    // the page loads (CDN scripts, fonts, receipt images), and a worker's
+    // fetch() is governed by the CSP of the worker script itself, so the
+    // page's connect-src 'self' would make the worker fail every CDN load
+    // on the second visit.
+    if (pathname !== '/sw.js') res.setHeader('Content-Security-Policy', CSP);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -92,7 +97,7 @@ function setSecurityHeaders(res) {
 const handler = async (req, res) => {
     const parsedUrl = new URL(req.url, 'http://localhost');
     const pathname = parsedUrl.pathname;
-    setSecurityHeaders(res);
+    setSecurityHeaders(res, pathname);
 
     const processRequest = async () => {
         if (!req.query) req.query = Object.fromEntries(parsedUrl.searchParams);

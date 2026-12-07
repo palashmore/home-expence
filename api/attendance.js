@@ -51,6 +51,35 @@ module.exports = async function handler(req, res) {
                 return res.status(400).json({ success: false, error: 'Missing attendance data' });
             }
 
+            // Action: replace one staff member's advance / loan ledger.
+            if (body.action === 'saveAdvances') {
+                const staff = String(body.staff || body.staffName || '').trim();
+                const list = Array.isArray(body.advances) ? body.advances : null;
+                if (!staff || !list) {
+                    return res.status(400).json({ success: false, error: 'staff and advances[] are required.' });
+                }
+                const clean = [];
+                for (const a of list) {
+                    const amount = Number(a && a.amount);
+                    const installment = Number((a && a.installment) || 0);
+                    const okDate = a && a.date && !isNaN(new Date(a.date).getTime());
+                    if (!okDate || !Number.isFinite(amount) || amount <= 0 || !Number.isFinite(installment) || installment < 0 || String(a.note || '').length > 200) {
+                        return res.status(422).json({ success: false, error: 'Each advance needs a valid date, an amount above zero and an instalment of 0 or more.' });
+                    }
+                    clean.push({
+                        id: String(a.id || `adv-${Date.now()}-${clean.length}`),
+                        date: String(a.date).slice(0, 10),
+                        amount, installment,
+                        note: String(a.note || '').trim()
+                    });
+                }
+                const attendance = await storage.getHouseholdAttendance(householdId) || {};
+                if (!attendance[staff]) attendance[staff] = { baseSalary: 0, billingCycleDay: 0, months: {} };
+                attendance[staff].advances = clean;
+                await storage.saveHouseholdAttendance(householdId, attendance, actorUser);
+                return res.status(200).json({ success: true, message: `Advances updated for ${staff}`, data: attendance });
+            }
+
             // Action: Save or update staff monthly attendance record (standard payload from saveAttendanceToApi)
             const staffName = body.staff || body.staffName;
             const monthKey = body.month || body.monthKey;
@@ -83,6 +112,8 @@ module.exports = async function handler(req, res) {
                     days: body.days || {},
                     bonus: Number(body.bonus) || 0,
                     notes: body.notes || '',
+                    // What this month's payroll recovered against advances.
+                    advanceRecovered: Number(body.advanceRecovered) || 0,
                     updatedAt: new Date().toISOString()
                 };
 

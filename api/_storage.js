@@ -873,6 +873,8 @@ async function saveHouseholdExpense(householdId, record, actorUser = 'System') {
         householdId: cleanHId,
         // Kept so a retried create can be recognised; see api/expenses.js.
         ...(record.clientOpId ? { clientOpId: String(record.clientOpId) } : {}),
+        // Set by the auto-poster so a bill is recorded once per month.
+        ...(record.billId ? { billId: String(record.billId) } : (existing && existing.billId ? { billId: existing.billId } : {})),
         date: record.date,
         amount: Number(record.amount),
         category: category,

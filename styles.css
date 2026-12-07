@@ -2406,8 +2406,8 @@ button.min-h-\[36px\] { min-height: 36px; }
 
 .m-hero-stats {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.5rem;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.35rem;
     margin-top: 1rem;
     padding-top: 0.85rem;
     border-top: 1px solid rgba(255, 255, 255, .14);

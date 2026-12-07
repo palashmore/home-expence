@@ -214,6 +214,45 @@ module.exports = async function handler(req, res) {
                 console.warn('[Push] Notification trigger notice:', pushErr.message);
             }
 
+            // Category budget alert: the expense that takes this month's spend in
+            // a capped category past 80% or 100% tells the whole household, once.
+            // shortcut: calendar month rather than the household cycle; make it cycle-aware when category caps follow the cycle
+            if (!isEdit && savedCategory) {
+                try {
+                    const cfg = await storage.getHouseholdConfig(householdId, true);
+                    const cat = (cfg && Array.isArray(cfg.categories) ? cfg.categories : [])
+                        .find(c => c && String(c.name).toLowerCase() === savedCategory.toLowerCase());
+                    const cap = Number(cat && (cat.monthlyBudgetCap !== undefined ? cat.monthlyBudgetCap : cat.monthlyBudget)) || 0;
+                    if (cap > 0) {
+                        const ym = String(saved.date).slice(0, 7);
+                        const all = await storage.getHouseholdExpenses(householdId);
+                        const spent = all
+                            .filter(e => !e.isDeleted && String(e.date).slice(0, 7) === ym && String(e.category).toLowerCase() === savedCategory.toLowerCase())
+                            .reduce((s, e) => s + Number(e.amount || 0), 0);
+                        const before = spent - Number(saved.amount || 0);
+                        for (const pct of [100, 80]) {
+                            const line = cap * pct / 100;
+                            if (before < line && spent >= line) {
+                                await notifications.sendPushToHouseholdMembers({
+                                    householdId,
+                                    title: pct >= 100
+                                        ? `\u{1F6A8} ${savedCategory} is over its monthly budget`
+                                        : `\u26A0\uFE0F ${savedCategory} at ${Math.round(spent / cap * 100)}% of its budget`,
+                                    body: `\u20B9${Math.round(spent).toLocaleString('en-IN')} of \u20B9${cap.toLocaleString('en-IN')} spent this month.`,
+                                    url: '/#tab-dashboard',
+                                    tag: `budget-${savedCategory.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${ym}-${pct}`,
+                                    type: 'BUDGET_ALERT',
+                                    amount: spent
+                                });
+                                break;
+                            }
+                        }
+                    }
+                } catch (budgetErr) {
+                    console.warn('[Budget alert] notice:', budgetErr.message);
+                }
+            }
+
             return res.status(200).json({
                 success: true,
                 message: isEdit ? "Expense record updated successfully!" : "New expense record saved successfully!",

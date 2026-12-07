@@ -842,7 +842,11 @@
                             <p id="mHeroSpent" class="m-hero-v">&#8377;0</p>
                         </div>
                         <div>
-                            <span class="m-hero-k">Net Flow</span>
+                            <span class="m-hero-k">Income</span>
+                            <p id="mHeroIncome" class="m-hero-v">&#8377;0</p>
+                        </div>
+                        <div>
+                            <span class="m-hero-k">Saved</span>
                             <p id="mHeroNet" class="m-hero-v">&#8377;0</p>
                         </div>
                         <div>
@@ -995,7 +999,7 @@
                     </div>
                     <div class="mt-2.5 sm:mt-3 flex items-center justify-between text-xs sm:text-xs text-slate-500 border-t border-slate-100 pt-1.5 sm:pt-2">
                         <span id="statIncomeCount" class="font-bold text-emerald-600 truncate">0 credits</span>
-                        <span class="text-slate-400">Accepted</span>
+                        <span id="statSavingsRate" class="text-slate-400">No income yet</span>
                     </div>
                 </div>
 
@@ -2049,6 +2053,10 @@
                                     <span>Leave Deductions:</span>
                                     <span id="calcDeductions" class="font-bold">-₹0</span>
                                 </div>
+                                <div class="flex justify-between text-amber-700">
+                                    <span>Advance Recovery:</span>
+                                    <span id="calcAdvance" class="font-bold">-₹0</span>
+                                </div>
                             </div>
                         </div>
 
@@ -2060,6 +2068,25 @@
                                     Record Payment
                                 </button>
                             </div>
+                        </div>
+
+                        <div class="pt-3 border-t border-slate-200 space-y-2">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-semibold uppercase text-slate-500">Advances &amp; Loans</span>
+                                <span id="staffAdvancesOutstanding" class="text-xs font-bold text-amber-600">₹0 outstanding</span>
+                            </div>
+                            <div id="staffAdvancesList"></div>
+                            <form id="staffAdvanceForm" data-submit="a175" class="grid grid-cols-2 gap-2 text-xs">
+                                <label class="sr-only" for="advanceDate">Advance date</label>
+                                <input type="date" id="advanceDate" required class="px-2 py-2 bg-white border border-slate-300 rounded-xl font-medium min-h-[44px]">
+                                <label class="sr-only" for="advanceAmount">Advance amount</label>
+                                <input type="number" id="advanceAmount" step="any" min="0.01" inputmode="decimal" placeholder="Amount ₹" required class="px-2 py-2 bg-white border border-slate-300 rounded-xl font-medium min-h-[44px]">
+                                <label class="sr-only" for="advanceInstallment">Monthly instalment</label>
+                                <input type="number" id="advanceInstallment" step="any" min="0" inputmode="decimal" placeholder="₹ per month (blank = full)" class="px-2 py-2 bg-white border border-slate-300 rounded-xl font-medium min-h-[44px]">
+                                <label class="sr-only" for="advanceNote">Note</label>
+                                <input type="text" id="advanceNote" maxlength="200" placeholder="Note (optional)" class="px-2 py-2 bg-white border border-slate-300 rounded-xl font-medium min-h-[44px]">
+                                <button type="submit" class="col-span-2 py-2 bg-amber-500 hover:bg-amber-600 text-white font-semibold rounded-xl shadow min-h-[44px]">Record Advance</button>
+                            </form>
                         </div>
                     </div>
                 </div>
@@ -3653,6 +3680,10 @@
                         <input type="number" min="0" step="any" inputmode="decimal" pattern="[0-9.]*" id="adminNewBillAmount" placeholder="e.g. 1500" required class="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:border-indigo-500">
                     </div>
                 </div>
+                <label class="flex items-center gap-2 min-h-[44px] text-xs font-semibold text-slate-700" for="adminNewBillAutoPost">
+                    <input type="checkbox" id="adminNewBillAutoPost" class="w-4 h-4 rounded border-slate-300 text-indigo-600">
+                    Auto-post as an expense on the due day
+                </label>
                 <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
                     <button type="button" data-click="a135" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-xs rounded-xl">Cancel</button>
                     <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl shadow">Add Bill</button>
@@ -4288,10 +4319,10 @@
 
     <!-- Core Application Logic -->
     </template>
-    <script src="tracker_app.js?v=5.7.0"></script>
-    <script src="advance_modules.js?v=5.7.0"></script>
-    <script src="ui_actions.js?v=5.7.0"></script>
-    <script src="dashboard_ui.js?v=5.7.0"></script>
-    <script src="modal_ui.js?v=5.7.0"></script>
+    <script src="tracker_app.js?v=5.8.0"></script>
+    <script src="advance_modules.js?v=5.8.0"></script>
+    <script src="ui_actions.js?v=5.8.0"></script>
+    <script src="dashboard_ui.js?v=5.8.0"></script>
+    <script src="modal_ui.js?v=5.8.0"></script>
 </body>
 </html>

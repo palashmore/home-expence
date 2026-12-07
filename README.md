@@ -42,6 +42,25 @@ Category and vendor come first from the household's own ledger (the most frequen
 category for that vendor word), then from category names, so it learns the
 household's habits with no setup.
 
+**Bills that post themselves.** A recurring bill ticked *Auto-post* is recorded
+as an expense on its due day by the daily scan, once per month, with the
+household's first family member, payment method and split rule, and the
+household is told. A bill paid by hand before the due day is left alone.
+
+**Category budget alerts.** The expense that takes a capped category past 80%
+or 100% of its monthly cap pushes one alert to every member of the household.
+
+**Income and savings.** Any category typed *income* in Master Settings counts as
+income, not only the legacy "Accepted Payments (Income)" name. The phone hero
+shows Spent, Income, Saved and Budget; the desktop inflow card shows the
+savings rate.
+
+**Staff advances and loans.** Each staff member has an advance ledger on the
+Payroll tab: amount, date, optional monthly instalment and note. The payroll
+calculation recovers the instalment (or the whole balance) from that month's
+pay, shows what is still outstanding, carries it on the WhatsApp voucher, and
+records the recovered amount against the month so history stays honest.
+
 **Cheap polling.** The expense list carries an ETag; the seven-second refresh
 answers `304` with no body while nothing has changed.
 
@@ -225,6 +244,7 @@ afterwards.
 | `test_notifications_suite.js` | household notifications, reminder windows |
 | `test_permissions_suite.js` | the permission registry, per-user overrides, closed authorization gaps |
 | `test_hardening_suite.js` | static allowlist, security headers, sign-in throttle, expense-list ETag |
+| `test_v3_features_suite.js` | bill auto-post, category budget alerts, staff advance ledger |
 
 `run_audit.sh` drives a real browser at 390×844 with touch emulation, checking
 tap targets, overflow at six phone widths, theme coverage across every tab, and

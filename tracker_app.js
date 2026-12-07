@@ -67,6 +67,17 @@ let pendingDeleteExpenseId = null;
 let monthlyBudgetLimit = 50000; // Configurable budget limit
 
 // Global Personal vs Household Expense Classifier
+// Income is any category typed as income in Master Settings, plus the legacy
+// "Accepted Payments (Income)" name older ledgers carry.
+function isIncomeCategory(name) {
+    const n = String(name || '').trim();
+    if (!n) return false;
+    if (n === "Accepted Payments (Income)") return true;
+    const cats = (window.masterConfig && Array.isArray(window.masterConfig.categories)) ? window.masterConfig.categories : [];
+    return cats.some(c => c && c.type === 'income' && String(c.name).trim() === n);
+}
+function isIncomeItem(item) { return !!item && isIncomeCategory(item.category); }
+
 function isPersonalExpense(item) {
     if (!item) return false;
     if (item.isPersonal === true || item.expenseType === 'personal') return true;
@@ -2510,9 +2521,9 @@ function getFilteredExpenses() {
         // 5. Expense Type (Flow) Filter
         let matchFlow = true;
         if (dashboardFilters.expenseType === "expense") {
-            matchFlow = item.category !== "Accepted Payments (Income)";
+            matchFlow = !isIncomeItem(item);
         } else if (dashboardFilters.expenseType === "income") {
-            matchFlow = item.category === "Accepted Payments (Income)";
+            matchFlow = isIncomeItem(item);
         }
 
         // 6. Search Filter
@@ -2678,8 +2689,8 @@ function renderDashboard(filtered) {
     }
 
     // 2. Derive Financial Metrics strictly from filtered dataset
-    const allExpenseItems = filtered.filter(i => i.category !== "Accepted Payments (Income)");
-    const incomeItems = filtered.filter(i => i.category === "Accepted Payments (Income)");
+    const allExpenseItems = filtered.filter(i => !isIncomeItem(i));
+    const incomeItems = filtered.filter(i => isIncomeItem(i));
 
     // Strict Segregation: Household vs Personal Expenses
     const householdExpenseItems = allExpenseItems.filter(i => !isPersonalExpense(i));
@@ -2766,6 +2777,8 @@ function renderDashboard(filtered) {
 
     const incomeCountEl = document.getElementById("statIncomeCount");
     if (incomeCountEl) incomeCountEl.textContent = `${incomeCount} credits`;
+    const savingsEl = document.getElementById("statSavingsRate");
+    if (savingsEl) savingsEl.textContent = totalIncome > 0 ? `Saved ${Math.round(netCashFlow / totalIncome * 100)}%` : 'No income yet';
 
     const netEl = document.getElementById("statNetCashFlow");
     const netBadgeEl = document.getElementById("statNetCashFlowBadge");
@@ -2932,7 +2945,7 @@ function renderFinancialInsights(filtered, totalSpent, totalIncome, netCashFlow)
 
     // Category Insight
     const catMap = {};
-    filtered.filter(i => i.category !== "Accepted Payments (Income)").forEach(i => {
+    filtered.filter(i => !isIncomeItem(i)).forEach(i => {
         catMap[i.category] = (catMap[i.category] || 0) + Number(i.amount);
     });
     const sortedCats = Object.entries(catMap).sort((a, b) => b[1] - a[1]);
@@ -2948,7 +2961,7 @@ function renderFinancialInsights(filtered, totalSpent, totalIncome, netCashFlow)
 
     // Paid By Insight
     const memberMap = {};
-    filtered.filter(i => i.category !== "Accepted Payments (Income)").forEach(i => {
+    filtered.filter(i => !isIncomeItem(i)).forEach(i => {
         const m = i.paidBy || "Not Specified";
         memberMap[m] = (memberMap[m] || 0) + Number(i.amount);
     });
@@ -3016,7 +3029,7 @@ function renderCategoryPieChart(filteredData) {
     const canvas = document.getElementById("categoryPieChart");
     if (!canvas) return;
 
-    const expenseOnly = filteredData.filter(i => i.category !== "Accepted Payments (Income)");
+    const expenseOnly = filteredData.filter(i => !isIncomeItem(i));
     const catTotals = {};
     expenseOnly.forEach(i => {
         catTotals[i.category] = (catTotals[i.category] || 0) + Number(i.amount);
@@ -3145,7 +3158,7 @@ function renderPaidByChart(filteredData) {
     const canvas = document.getElementById("paidByDonutChart");
     if (!canvas) return;
 
-    const expenseOnly = filteredData.filter(i => i.category !== "Accepted Payments (Income)");
+    const expenseOnly = filteredData.filter(i => !isIncomeItem(i));
     const memberTotals = {};
     const memberCounts = {};
 
@@ -3254,7 +3267,7 @@ function renderMonthlyTrendChart(allExpenses) {
         yearItems.forEach(i => {
             const m = new Date(i.date).getMonth();
             const q = Math.floor(m / 3);
-            if (i.category === "Accepted Payments (Income)") {
+            if (isIncomeItem(i)) {
                 incomeData[q] += Number(i.amount);
             } else {
                 expenseData[q] += Number(i.amount);
@@ -3268,7 +3281,7 @@ function renderMonthlyTrendChart(allExpenses) {
 
         yearItems.forEach(i => {
             const m = new Date(i.date).getMonth();
-            if (i.category === "Accepted Payments (Income)") {
+            if (isIncomeItem(i)) {
                 incomeData[m] += Number(i.amount);
             } else {
                 expenseData[m] += Number(i.amount);
@@ -3352,7 +3365,7 @@ function renderPaymentMethodChart(filteredData) {
     const methodTotals = {};
     const methodCounts = {};
 
-    filteredData.filter(i => i.category !== "Accepted Payments (Income)").forEach(i => {
+    filteredData.filter(i => !isIncomeItem(i)).forEach(i => {
         const m = i.paymentMethod || "UPI";
         methodTotals[m] = (methodTotals[m] || 0) + Number(i.amount);
         methodCounts[m] = (methodCounts[m] || 0) + 1;
@@ -3418,7 +3431,7 @@ function renderMoMComparisonChart() {
     const emptyMsgEl = document.getElementById("momComparisonEmptyMsg");
     const summaryEl = document.getElementById("momComparisonSummary");
 
-    const allExpenses = (expenses || []).filter(e => e && !e.isDeleted && e.category !== "Accepted Payments (Income)" && !isPersonalExpense(e));
+    const allExpenses = (expenses || []).filter(e => e && !e.isDeleted && !isIncomeItem(e) && !isPersonalExpense(e));
 
     const cur = getCurrentPeriod();
     let refMonth = cur.monthName;
@@ -3685,7 +3698,7 @@ function renderHouseholdSpendingMatrix(filteredData) {
     if (window.masterConfig && window.masterConfig.categories && Array.isArray(window.masterConfig.categories)) {
         matrixCategories = window.masterConfig.categories.filter(c => c.type !== 'income').map(c => c.name);
     } else if (window.CATEGORIES && Array.isArray(window.CATEGORIES)) {
-        matrixCategories = window.CATEGORIES.filter(c => c !== "Accepted Payments (Income)");
+        matrixCategories = window.CATEGORIES.filter(c => !isIncomeCategory(c));
     } else {
         matrixCategories = [
             "Grocery & Vegetables",
@@ -3703,7 +3716,7 @@ function renderHouseholdSpendingMatrix(filteredData) {
         : filteredData.filter(i => matrixMode === 'personal' ? isPersonalExpense(i) : !isPersonalExpense(i));
 
     // Include any new categories present in the active filtered data
-    dataToMatrix.filter(i => i.category && i.category !== "Accepted Payments (Income)").forEach(i => {
+    dataToMatrix.filter(i => i.category && !isIncomeItem(i)).forEach(i => {
         if (!matrixCategories.includes(i.category)) {
             matrixCategories.push(i.category);
         }
@@ -3734,7 +3747,7 @@ function renderHouseholdSpendingMatrix(filteredData) {
         matrixCategories.forEach(c => matrix[m][c] = 0);
     });
 
-    dataToMatrix.filter(i => i.category !== "Accepted Payments (Income)").forEach(i => {
+    dataToMatrix.filter(i => !isIncomeItem(i)).forEach(i => {
         const m = (i.paidBy && members.includes(i.paidBy)) ? i.paidBy : "Not Specified";
         const c = i.category;
         if (matrix[m] && matrix[m][c] !== undefined) {
@@ -3826,8 +3839,10 @@ function renderMobileHero(totalSpent, totalIncome, netCashFlow, modeLabel) {
         bar.classList.toggle("is-over", rawPct > 100);
     }
 
-    setText("mHeroSpent", formatINR(spent));
-    setText("mHeroNet", (Number(netCashFlow) >= 0 ? "+" : "-") + formatINR(Math.abs(Number(netCashFlow) || 0)));
+    // Whole rupees: four figures share one row on a 360px phone.
+    setText("mHeroSpent", formatINR(Math.round(spent)));
+    setText("mHeroIncome", formatINR(Math.round(Number(totalIncome) || 0)));
+    setText("mHeroNet", (Number(netCashFlow) >= 0 ? "+" : "-") + formatINR(Math.round(Math.abs(Number(netCashFlow) || 0))));
     setText("mHeroBudget", budget > 0 ? formatINR(budget) : "Not set");
 
     const net = document.getElementById("mHeroNet");
@@ -4098,8 +4113,8 @@ function renderMoMAndYtd(allExpenses) {
 
     // YTD Calculations, restricted to the mode chosen in Master Settings
     const ytdItems = allExpenses.filter(i => i.date && new Date(i.date).getFullYear().toString() === curYear);
-    const ytdSpend = ytdItems.filter(i => i.category !== "Accepted Payments (Income)" && inScope(i)).reduce((a, b) => a + Number(b.amount), 0);
-    const ytdIncome = ytdItems.filter(i => i.category === "Accepted Payments (Income)").reduce((a, b) => a + Number(b.amount), 0);
+    const ytdSpend = ytdItems.filter(i => !isIncomeItem(i) && inScope(i)).reduce((a, b) => a + Number(b.amount), 0);
+    const ytdIncome = ytdItems.filter(i => isIncomeItem(i)).reduce((a, b) => a + Number(b.amount), 0);
     const ytdNet = ytdIncome - ytdSpend;
 
     const ytdSpendEl = document.getElementById("ytdTotalSpend");
@@ -4118,12 +4133,12 @@ function renderMoMAndYtd(allExpenses) {
 
         const curSpend = allExpenses.filter(i => {
             const d = new Date(i.date);
-            return d.getMonth() === curMIdx && d.getFullYear().toString() === dashboardFilters.year && i.category !== "Accepted Payments (Income)" && inScope(i);
+            return d.getMonth() === curMIdx && d.getFullYear().toString() === dashboardFilters.year && !isIncomeItem(i) && inScope(i);
         }).reduce((a, b) => a + Number(b.amount), 0);
 
         const prevSpend = allExpenses.filter(i => {
             const d = new Date(i.date);
-            return d.getMonth() === prevMIdx && d.getFullYear().toString() === prevYear && i.category !== "Accepted Payments (Income)" && inScope(i);
+            return d.getMonth() === prevMIdx && d.getFullYear().toString() === prevYear && !isIncomeItem(i) && inScope(i);
         }).reduce((a, b) => a + Number(b.amount), 0);
 
         const momDiff = curSpend - prevSpend;
@@ -4181,7 +4196,7 @@ function renderRecentTransactionsTable(filteredData) {
     }
 
     tbody.innerHTML = sorted.map(i => {
-        const isIncome = i.category === "Accepted Payments (Income)";
+        const isIncome = isIncomeItem(i);
         return `
             <tr class="hover:bg-slate-50 transition cursor-pointer" onclick="openTransactionDetailModal(${escapeHtml(JSON.stringify(i.id))})">
                 <td class="py-2.5 px-3 text-slate-500 text-[11px] whitespace-nowrap">${formatDisplayDate(i.date)}</td>
@@ -4359,7 +4374,7 @@ function renderExpenseTable(filteredData) {
     if (emptyState) emptyState.classList.add("hidden");
 
     tbody.innerHTML = sorted.map(item => {
-        const isIncome = item.category === "Accepted Payments (Income)";
+        const isIncome = isIncomeItem(item);
         return `
             <tr class="hover:bg-indigo-50/40 transition">
                 <td class="py-3 px-4 text-slate-600 text-xs font-semibold whitespace-nowrap">${formatDisplayDate(item.date)}</td>
@@ -4392,14 +4407,14 @@ function renderExpenseTable(filteredData) {
         // few hundred days - on every ledger render.
         const dayTotals = new Map();
         for (const x of sorted) {
-            if (x.category === "Accepted Payments (Income)") continue;
+            if (isIncomeItem(x)) continue;
             const k = dayGroupKey(x.date);
             dayTotals.set(k, (dayTotals.get(k) || 0) + (Number(x.amount) || 0));
         }
 
         let lastGroupKey = null;
         mobileCards.innerHTML = sorted.map(item => {
-            const isIncome = item.category === "Accepted Payments (Income)";
+            const isIncome = isIncomeItem(item);
             const catIcon = getCategoryIcon(item.category);
             const notes = (item.notes || item.description || '').trim();
             const recipient = (item.paidTo || item.vendor || '').trim();
@@ -4869,7 +4884,7 @@ function renderMonthlyMatrix() {
         return;
     }
 
-    const isIncome = (cat) => cat === "Accepted Payments (Income)";
+    const isIncome = (cat) => isIncomeCategory(cat);
     const monthSpend = (key) => columns.reduce(
         (acc, c) => acc + (isIncome(c) ? 0 : (totals[key][c] || 0)), 0);
 
@@ -5954,7 +5969,7 @@ function exportToExcel(type = 'filtered') {
     // ---------------- Sheet 1: Daily Expenses Log ----------------
     const dailyLogsData = sortedExpenses.map(item => {
         const d = new Date(item.date);
-        const isIncome = item.category === "Accepted Payments (Income)";
+        const isIncome = isIncomeItem(item);
         return {
             "ID": item.id,
             "Date": item.date,
@@ -5996,7 +6011,7 @@ function exportToExcel(type = 'filtered') {
                 return d.getFullYear().toString() === yearStr && d.getMonth() === monthIdx && i.category === cat;
             }).reduce((acc, i) => acc + Number(i.amount), 0);
             row[cat] = sum;
-            if (cat !== "Accepted Payments (Income)") total += sum;
+            if (!isIncomeCategory(cat)) total += sum;
         });
 
         row["Total Spent (INR)"] = total;

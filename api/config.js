@@ -373,7 +373,8 @@ module.exports = async function handler(req, res) {
                         dueDay: rules.parseDay(b.dueDay),
                         approxAmount: cleanAmount,
                         budgetedAmount: cleanAmount,
-                        icon: b.icon || '⚡'
+                        icon: b.icon || '⚡',
+                        autoPost: b.autoPost === true || b.autoPost === 'true'
                     };
                 }).filter(Boolean);
             }

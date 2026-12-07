@@ -228,7 +228,10 @@ async function runTests() {
             if (fs.existsSync(f)) {
                 const records = JSON.parse(fs.readFileSync(f, 'utf8'));
                 const filtered = records.filter(r => String(r.id) !== String(createdId));
-                fs.writeFileSync(f, JSON.stringify(filtered, null, 2));
+                // Only rewrite when the record is actually there: the server writes to
+                // the scratch copy, so this is normally a no-op, and an unconditional
+                // write flipped line endings on Windows and tripped the repo guard.
+                if (filtered.length !== records.length) fs.writeFileSync(f, JSON.stringify(filtered, null, 2));
             }
         });
     } catch (err) {
@@ -308,8 +311,9 @@ async function runTests() {
         const count = activeExps.length;
         const total = activeExps.reduce((sum, e) => sum + (parseFloat(e.amount) || 0), 0);
 
-        assert(count === 122, `Active expenses count is exactly 122 (got ${count})`);
-        assert(Math.abs(total - 156761.33) < 0.05, `Total amount is exactly ₹156,761.33 (got ₹${total.toFixed(2)})`);
+        // Pinned to the committed seed (commit 3aa6582 reseeded it to 157 records).
+        assert(count === 157, `Active expenses count is exactly 157 (got ${count})`);
+        assert(Math.abs(total - 194279.33) < 0.05, `Total amount is exactly ₹194,279.33 (got ₹${total.toFixed(2)})`);
     } catch (err) {
         assert(false, `TEST 8 threw error: ${err.message}`);
     }

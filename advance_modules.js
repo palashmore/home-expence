@@ -1068,7 +1068,8 @@
           month: monthKey,
           days: record.days || {},
           bonus: record.bonus || 0,
-          notes: record.notes || ''
+          notes: record.notes || '',
+          advanceRecovered: record.advanceRecovered || 0
         })
       });
 
@@ -1267,7 +1268,21 @@
 
     const leaveDeductions = (chargeableLeaves * perDayRate) + (chargeableHalfDays * (perDayRate / 2));
     const payableDays = (presentCount + holidayCount) + (halfCount * 0.5);
-    const netPayable = Math.max(0, Math.round(baseSalary - leaveDeductions));
+    // Advance / loan recovery: what is still owed before this month, capped by
+    // the instalments due and by the pay itself, comes off this month's salary.
+    const advances = Array.isArray(staffRecord.advances) ? staffRecord.advances : [];
+    const monthEnd = `${monthKey}-${String(daysInMonth).padStart(2, '0')}`;
+    const given = advances.filter(a => String(a.date) <= monthEnd);
+    const totalAdvanced = given.reduce((s, a) => s + Number(a.amount || 0), 0);
+    const recoveredBefore = Object.keys(staffRecord.months)
+      .filter(k => k < monthKey)
+      .reduce((s, k) => s + Number(staffRecord.months[k].advanceRecovered || 0), 0);
+    const outstandingBefore = Math.max(0, totalAdvanced - recoveredBefore);
+    const instalments = given.reduce((s, a) => s + (Number(a.installment) > 0 ? Number(a.installment) : Number(a.amount || 0)), 0);
+    const advanceDeduction = Math.round(Math.min(outstandingBefore, instalments, Math.max(0, baseSalary - leaveDeductions)));
+    monthRecord.advanceRecovered = advanceDeduction;
+    const advanceOutstanding = Math.round(outstandingBefore - advanceDeduction);
+    const netPayable = Math.max(0, Math.round(baseSalary - leaveDeductions - advanceDeduction));
 
     const baseEl = document.getElementById('calcBaseSalary');
     const totalDaysEl = document.getElementById('calcTotalDays');
@@ -1284,6 +1299,11 @@
       dedEl.innerHTML = `-₹${Math.round(leaveDeductions).toLocaleString('en-IN')} <span class="text-[10px] ${chargeableLeaves > 0 ? 'text-rose-500 font-bold' : 'text-emerald-600 font-semibold'}">(${chargeableLeaves} charged)</span>`;
     }
     if (netEl) netEl.textContent = `₹${netPayable.toLocaleString('en-IN')}`;
+    const advEl = document.getElementById('calcAdvance');
+    if (advEl) {
+      advEl.innerHTML = `-₹${advanceDeduction.toLocaleString('en-IN')} <span class="text-[10px] ${advanceOutstanding > 0 ? 'text-amber-600 font-bold' : 'text-emerald-600 font-semibold'}">(₹${advanceOutstanding.toLocaleString('en-IN')} left)</span>`;
+    }
+    renderStaffAdvances(advances, advanceOutstanding);
 
     // Cache calculation for Quick Pay & Voucher
     window.currentStaffCalc = {
@@ -1296,8 +1316,74 @@
       halfCount: halfCount,
       payableDays: payableDays,
       deductions: Math.round(leaveDeductions),
+      advanceDeduction: advanceDeduction,
+      advanceOutstanding: advanceOutstanding,
       netPayable: netPayable
     };
+  };
+
+  function renderStaffAdvances(advances, outstanding) {
+    const host = document.getElementById('staffAdvancesList');
+    if (!host) return;
+    const esc = (s) => (typeof escapeHtml === 'function' ? escapeHtml(String(s)) : String(s));
+    const sum = document.getElementById('staffAdvancesOutstanding');
+    if (sum) sum.textContent = `₹${Number(outstanding || 0).toLocaleString('en-IN')} outstanding`;
+    host.innerHTML = advances.length ? advances.map(a => `
+      <div class="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100 text-xs">
+        <div class="min-w-0">
+          <p class="font-bold text-slate-900">₹${Number(a.amount).toLocaleString('en-IN')} <span class="font-medium text-slate-500">on ${esc(a.date)}</span></p>
+          <p class="text-slate-500 truncate">${Number(a.installment) > 0 ? `₹${Number(a.installment).toLocaleString('en-IN')} / month` : 'Recovered in full at next payroll'}${a.note ? ` · ${esc(a.note)}` : ''}</p>
+        </div>
+        <button type="button" onclick="removeStaffAdvance(${esc(JSON.stringify(a.id))})" class="min-w-[44px] min-h-[44px] flex items-center justify-center text-rose-500 hover:bg-rose-50 rounded-xl shrink-0" aria-label="Remove advance">
+          <svg class="ic text-xs" aria-hidden="true"><use href="#i-trash-2"></use></svg>
+        </button>
+      </div>`).join('') : '<p class="text-xs text-slate-400 py-1.5">No advances on record.</p>';
+  }
+
+  async function saveStaffAdvances(staffName, advances) {
+    const headers = typeof getAdvanceAuthHeaders === 'function' ? getAdvanceAuthHeaders() : { 'Content-Type': 'application/json' };
+    const res = await fetch('/api/attendance', {
+      method: 'POST', headers,
+      body: JSON.stringify({ action: 'saveAdvances', staff: staffName, advances })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) throw new Error(data.error || `HTTP ${res.status}`);
+    staffAttendanceState[staffName] = { ...(staffAttendanceState[staffName] || { months: {} }), advances };
+    try { localStorage.setItem('homeexpenses_staff_attendance', JSON.stringify(staffAttendanceState)); } catch (e) {}
+    window.renderAttendanceCalendar();
+  }
+
+  window.addStaffAdvance = async function (e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const staffName = document.getElementById('attendanceStaffSelect')?.value;
+    const date = document.getElementById('advanceDate')?.value;
+    const amount = Number(document.getElementById('advanceAmount')?.value);
+    const installment = Number(document.getElementById('advanceInstallment')?.value) || 0;
+    const note = (document.getElementById('advanceNote')?.value || '').trim();
+    if (!staffName || !date || !(amount > 0)) {
+      if (window.showToast) window.showToast('error', 'Advance not saved', 'Pick a staff member, a date and an amount above zero.');
+      return;
+    }
+    const current = (staffAttendanceState[staffName] && staffAttendanceState[staffName].advances) || [];
+    try {
+      await saveStaffAdvances(staffName, [...current, { id: `adv-${Date.now()}`, date, amount, installment, note }]);
+      document.getElementById('staffAdvanceForm')?.reset();
+      if (window.showToast) window.showToast('success', 'Advance recorded', `₹${amount.toLocaleString('en-IN')} will be recovered from ${staffName}'s salary.`);
+    } catch (err) {
+      if (window.showToast) window.showToast('error', 'Advance not saved', err.message);
+    }
+  };
+
+  window.removeStaffAdvance = async function (id) {
+    const staffName = document.getElementById('attendanceStaffSelect')?.value;
+    if (!staffName) return;
+    if (!confirm('Remove this advance from the ledger? Amounts already recovered in past months stay as recorded.')) return;
+    const current = (staffAttendanceState[staffName] && staffAttendanceState[staffName].advances) || [];
+    try {
+      await saveStaffAdvances(staffName, current.filter(a => a.id !== id));
+    } catch (err) {
+      if (window.showToast) window.showToast('error', 'Could not remove', err.message);
+    }
   };
 
   window.onBonusChange = function () {
@@ -1350,7 +1436,8 @@
 ━━━━━━━━━━━━━━━━━━━━━━
 📊 *Attendance & Leaves:*
 • Days Worked: ${calc.payableDays || (calc.daysInMonth - calc.leaveCount)} days
-• Leaves Taken: ${calc.leaveCount} days${calc.halfCount > 0 ? ` (${calc.halfCount} half-days)` : ''}
+• Leaves Taken: ${calc.leaveCount} days${calc.halfCount > 0 ? ` (${calc.halfCount} half-days)` : ''}${calc.advanceDeduction > 0 ? `
+• Advance Recovered: -₹${calc.advanceDeduction.toLocaleString('en-IN')} (₹${Number(calc.advanceOutstanding || 0).toLocaleString('en-IN')} balance left)` : ''}
 
 💰 *Salary Amount:* ₹${calc.netPayable.toLocaleString('en-IN')}
 📌 *Payment Status:* ${paymentStatusText}
@@ -2108,6 +2195,10 @@
               </div>
               <p class="bill-err-amount field-error"></p>
             </div>
+            <label class="col-span-2 flex items-center gap-2 min-h-[44px] text-xs font-semibold text-slate-700">
+              <input type="checkbox" class="bill-edit-autopost w-4 h-4 rounded border-slate-300 text-indigo-600" ${b.autoPost ? 'checked' : ''}>
+              Auto-post as an expense on the due day
+            </label>
           </div>
         </div>
       `;
@@ -2561,7 +2652,7 @@
   const ADMIN_EDIT_SELECTOR =
     '.staff-edit-name, .staff-edit-shortname, .staff-edit-role, .staff-edit-salary, ' +
     '.staff-edit-leaves, .staff-edit-cycleday, .staff-edit-cycletype, .staff-edit-active, ' +
-    '.bill-edit-icon, .bill-edit-name, .bill-edit-cat, .bill-edit-dueday, .bill-edit-amount, ' +
+    '.bill-edit-icon, .bill-edit-name, .bill-edit-cat, .bill-edit-dueday, .bill-edit-amount, .bill-edit-autopost, ' +
     '#adminMonthlyBudgetLimit, #adminCycleStartDay, #adminCycleEndDay, ' +
     '#adminCycleTypeCustom, #adminCycleTypeCalendar';
 
@@ -2713,7 +2804,8 @@
         dueDay,
         approxAmount: approxAmount,
         budgetedAmount: approxAmount,
-        icon
+        icon,
+        autoPost: !!el.querySelector('.bill-edit-autopost')?.checked
       });
     });
 
@@ -3039,7 +3131,8 @@
       icon,
       dueDay,
       approxAmount: approxAmount,
-      budgetedAmount: approxAmount
+      budgetedAmount: approxAmount,
+      autoPost: !!document.getElementById('adminNewBillAutoPost')?.checked
     };
 
     const currentBills = (window.masterConfig && window.masterConfig.recurringBills) ? [...window.masterConfig.recurringBills] : [];

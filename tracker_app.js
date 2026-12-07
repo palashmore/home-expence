@@ -2532,7 +2532,8 @@ function getFilteredExpenses() {
             const q = dashboardFilters.searchVal;
             const fullText = [
                 item.notes, item.description, item.paidTo, item.vendor,
-                item.paidBy, item.category, item.paymentMethod, item.amount, item.date
+                item.paidBy, item.category, item.paymentMethod, item.amount, item.date,
+                (item.tags || []).map(t => '#' + t).join(' ')
             ].filter(Boolean).join(" ").toLowerCase();
             matchSearch = fullText.includes(q);
         }
@@ -2871,7 +2872,8 @@ function renderDashboard(filtered) {
 
     // 5. Generate Dynamic Data-Backed Insights & Alerts (Requirement 19, 52)
     renderFinancialInsights(activeExpenseItems, totalDisplaySpent, totalIncome, netCashFlow);
-    renderSpendIntelligence();
+    renderSpendIntelligence(filtered);
+    renderSavingsGoals();
 
     // 6. Visualizations
     const visualData = isCombinedMode
@@ -2953,7 +2955,7 @@ function monthKeyLabel(key) {
     return `${MONTHS[Number(m) - 1] || m} ${y}`;
 }
 
-function spendIntelHtml() {
+function spendIntelHtml(periodList) {
     if (!window.SpendIntel) return '';
     const parts = [];
     const scoped = dashboardScopedExpenses();
@@ -2998,14 +3000,167 @@ function spendIntelHtml() {
             <ul class="si-list">${rows}</ul>
         </section>`);
     }
+    const tags = SpendIntel.tagTotals(Array.isArray(periodList) ? periodList : scoped);
+    if (tags.length) {
+        parts.push(`<section class="si-card" aria-label="Tags">
+            <h4 class="si-title">Tags</h4>
+            <p class="si-sub">Totals for the selected period. Tap a tag to see its expenses.</p>
+            <div class="si-tags">${tags.slice(0, 12).map(t => `<button type="button" class="tag-chip tap-exempt" onclick="filterByTag(${escapeHtml(JSON.stringify(t.tag))})">#${escapeHtml(t.tag)} <strong>${formatINR(Math.round(t.total))}</strong></button>`).join('')}</div>
+        </section>`);
+    }
     return parts.join('');
 }
 window.spendIntelHtml = spendIntelHtml;
 
-function renderSpendIntelligence() {
+function renderSpendIntelligence(periodList) {
     const host = document.getElementById('spendIntelContainer');
-    if (host) host.innerHTML = spendIntelHtml();
+    if (host) host.innerHTML = spendIntelHtml(periodList);
 }
+
+// ================= TAGS =================
+function tagChipsHtml(item) {
+    return (item && Array.isArray(item.tags) ? item.tags : []).map(t =>
+        `<button type="button" class="tag-chip tap-exempt" onclick="filterByTag(${escapeHtml(JSON.stringify(t))})">#${escapeHtml(t)}</button>`).join('');
+}
+function filterByTag(tag) {
+    const s = document.getElementById('searchExpenses');
+    if (s) s.value = '#' + tag;
+    closeGlobalSearch();
+    const m = document.getElementById('transactionDetailModal');
+    if (m) m.classList.add('hidden');
+    switchTab('expenses');
+    applyFilters();
+}
+
+// ================= SAVINGS GOALS =================
+// Stored in the household config (savingsGoals), validated by api/_config_rules.js.
+function getSavingsGoals() {
+    return (window.masterConfig && Array.isArray(window.masterConfig.savingsGoals)) ? window.masterConfig.savingsGoals : [];
+}
+function thisMonthSurplus() {
+    const t = new Date();
+    return SpendIntel.monthSurplus(expenses || [], `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`, isIncomeItem);
+}
+function savingsGoalsHtml() {
+    if (!window.SpendIntel) return '';
+    const goals = getSavingsGoals();
+    const canManage = hasPermission('settings.manage');
+    if (!goals.length && !canManage) return '';
+    const surplus = thisMonthSurplus().surplus;
+    const rows = goals.map(g => {
+        const p = SpendIntel.goalProgress(g);
+        const when = g.targetDate ? ` · by ${formatDisplayDate(g.targetDate)}` : '';
+        const need = p.done ? 'Reached'
+            : p.overdue ? `${formatINR(Math.round(p.remaining))} still to go, past the date`
+            : p.monthsLeft > 0 ? `${formatINR(Math.round(p.perMonth))} a month for ${p.monthsLeft} month${p.monthsLeft === 1 ? '' : 's'}`
+            : `${formatINR(Math.round(p.remaining))} to go`;
+        return `<li class="si-row">
+            <div class="si-row-head"><span>${escapeHtml(g.name)}</span><strong>${formatINR(Math.round(p.saved))} / ${formatINR(Math.round(p.target))}</strong></div>
+            <div class="si-track si-goal-track"><div class="si-fill${p.done ? ' si-fill-done' : ''}" style="width:${p.pct}%"></div></div>
+            <div class="si-actions"><span class="si-meta">${p.pct}%${when} · ${need}</span>
+                ${canManage ? `<button type="button" class="si-btn" onclick="fundSavingsGoal(${escapeHtml(JSON.stringify(g.id))})">Add money</button><button type="button" class="si-btn si-btn-quiet" onclick="removeSavingsGoal(${escapeHtml(JSON.stringify(g.id))})">Remove</button>` : ''}
+            </div></li>`;
+    }).join('');
+    // No ids in the form: the card is rendered once per dashboard design.
+    const form = canManage ? `<form class="si-goal-form hidden" data-submit="a178">
+            <input name="goalName" type="text" maxlength="60" required placeholder="Goal, e.g. Emergency fund" class="si-input" aria-label="Goal name">
+            <input name="goalTarget" type="number" min="1" step="1" inputmode="numeric" required placeholder="Target ₹" class="si-input" aria-label="Target amount">
+            <input name="goalDate" type="date" class="si-input" aria-label="Target date">
+            <button type="submit" class="si-btn">Save goal</button>
+        </form>` : '';
+    return `<section class="si-card" aria-label="Savings goals">
+        <div class="si-row-head"><h4 class="si-title">Savings goals</h4>${canManage ? '<button type="button" class="si-btn si-btn-quiet" data-click="a179">New goal</button>' : ''}</div>
+        <p class="si-sub">This month so far: ${surplus >= 0 ? 'saved' : 'overspent'} ${formatINR(Math.abs(Math.round(surplus)))}.</p>
+        ${rows ? `<ul class="si-list">${rows}</ul>` : '<p class="si-empty">No goals yet. Name one, set a target and a date.</p>'}
+        ${form}
+    </section>`;
+}
+window.savingsGoalsHtml = savingsGoalsHtml;
+function renderSavingsGoals() {
+    const host = document.getElementById('savingsGoalsContainer');
+    if (host) host.innerHTML = savingsGoalsHtml();
+}
+async function saveSavingsGoals(goals) {
+    if (!window.saveMasterConfig) return false;
+    const ok = await window.saveMasterConfig({ savingsGoals: goals });
+    if (ok) renderAllViews();
+    return ok;
+}
+function toggleGoalForm(btn) {
+    const card = btn && btn.closest ? btn.closest('.si-card') : null;
+    const f = card ? card.querySelector('form') : null;
+    if (!f) return;
+    f.classList.toggle('hidden');
+    const first = f.querySelector('input');
+    if (!f.classList.contains('hidden') && first) first.focus();
+}
+async function addSavingsGoal(event) {
+    event.preventDefault();
+    const f = event.target;
+    const name = f.elements.goalName.value.trim();
+    const target = Number(f.elements.goalTarget.value);
+    const targetDate = f.elements.goalDate.value || '';
+    if (!name || !(target > 0)) { showToast('error', 'Check the goal', 'A name and a target above zero are needed.'); return; }
+    const ok = await saveSavingsGoals([...getSavingsGoals(), { id: `goal-${Date.now()}`, name, target, saved: 0, targetDate }]);
+    if (ok) showToast('success', 'Goal added', `${name}: ${formatINR(target)}${targetDate ? ' by ' + formatDisplayDate(targetDate) : ''}.`);
+}
+async function fundSavingsGoal(id) {
+    const g = getSavingsGoals().find(x => x.id === id);
+    if (!g) return;
+    const def = Math.max(0, Math.round(thisMonthSurplus().surplus));
+    const raw = prompt(`Add to "${g.name}" (₹). This month's surplus so far is ${formatINR(def)}.`, def || '');
+    if (raw === null) return;
+    const n = Number(String(raw).replace(/[^\d.]/g, ''));
+    if (!(n > 0)) { showToast('error', 'Nothing added', 'Enter an amount above zero.'); return; }
+    const ok = await saveSavingsGoals(getSavingsGoals().map(x => x.id === id ? { ...x, saved: (Number(x.saved) || 0) + n } : x));
+    if (ok) showToast('success', 'Saved', `${formatINR(n)} added to ${g.name}.`);
+}
+async function removeSavingsGoal(id) {
+    const g = getSavingsGoals().find(x => x.id === id);
+    if (!g || !confirm(`Remove the goal "${g.name}"?`)) return;
+    await saveSavingsGoals(getSavingsGoals().filter(x => x.id !== id));
+}
+
+// ================= GLOBAL SEARCH =================
+function openGlobalSearch() {
+    const m = document.getElementById('globalSearchModal');
+    if (!m) return;
+    m.classList.remove('hidden');
+    const i = document.getElementById('globalSearchInput');
+    if (i) { i.focus(); i.select(); }
+    runGlobalSearch();
+}
+function closeGlobalSearch() {
+    const m = document.getElementById('globalSearchModal');
+    if (m) m.classList.add('hidden');
+}
+function runGlobalSearch() {
+    const host = document.getElementById('globalSearchResults');
+    if (!host || !window.SpendIntel) return;
+    const q = (document.getElementById('globalSearchInput') || {}).value || '';
+    if (!q.trim()) { host.innerHTML = '<p class="si-empty">Type a vendor, note, tag, staff name, bill, amount or date.</p>'; return; }
+    const r = SpendIntel.search(q, { expenses: expenses || [], staff: getConfiguredStaff(), bills: getConfiguredBills(), isIncome: isIncomeItem, limit: 12 });
+    const j = (v) => escapeHtml(JSON.stringify(v));
+    const row = (onclick, main, side) => `<button type="button" class="gs-row tap-exempt" onclick="${onclick}"><span>${main}</span><strong>${side || ''}</strong></button>`;
+    const parts = [];
+    if (r.vendors.length) parts.push('<h4 class="si-title">Vendors</h4>' + r.vendors.map(v =>
+        row(`closeGlobalSearch();openVendorProfile(${j(v.vendor)})`, escapeHtml(v.vendor), `${v.count} · ${formatINR(Math.round(v.total))}`)).join(''));
+    if (r.tags.length) parts.push('<h4 class="si-title">Tags</h4>' + r.tags.map(t =>
+        row(`filterByTag(${j(t.tag)})`, '#' + escapeHtml(t.tag), String(t.count))).join(''));
+    if (r.staff.length) parts.push('<h4 class="si-title">Staff</h4>' + r.staff.map(s =>
+        row("closeGlobalSearch();switchTab('staff')", escapeHtml(s.name || s.shortName), escapeHtml(s.category || ''))).join(''));
+    if (r.bills.length) parts.push('<h4 class="si-title">Bills</h4>' + r.bills.map(b =>
+        row("closeGlobalSearch();switchTab('bills')", escapeHtml(b.name), `day ${escapeHtml(String(b.dueDay || '-'))} · ${formatINR(b.approxAmount || b.budgetedAmount || 0)}`)).join(''));
+    if (r.expenses.length) parts.push('<h4 class="si-title">Expenses</h4>' + r.expenses.map(e =>
+        row(`closeGlobalSearch();openTransactionDetailModal(${j(e.id)})`,
+            `${escapeHtml(formatDisplayDate(e.date))} · ${escapeHtml(e.category || '')}${(e.paidTo || e.vendor) ? ' · ' + escapeHtml(e.paidTo || e.vendor) : ''}<small>${escapeHtml(e.notes || e.description || '')}</small>`,
+            formatINR(e.amount))).join(''));
+    host.innerHTML = parts.join('') || '<p class="si-empty">Nothing matches.</p>';
+}
+document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'k') { e.preventDefault(); openGlobalSearch(); }
+    else if (e.key === 'Escape') closeGlobalSearch();
+});
 
 async function addSubscriptionAsBill(s) {
     if (!window.saveMasterConfig || !s) return;
@@ -4505,7 +4660,7 @@ function renderExpenseTable(filteredData) {
             <tr class="hover:bg-indigo-50/40 transition">
                 <td class="py-3 px-4 text-slate-600 text-xs font-semibold whitespace-nowrap">${formatDisplayDate(item.date)}</td>
                 <td class="py-3 px-4 font-bold text-slate-900">${escapeHtml(item.category)}</td>
-                <td class="py-3 px-4 text-slate-600 max-w-xs truncate text-xs">${escapeHtml(item.notes || item.description || '-')}</td>
+                <td class="py-3 px-4 text-slate-600 max-w-xs truncate text-xs">${escapeHtml(item.notes || item.description || '-')} ${tagChipsHtml(item)}</td>
                 <td class="py-3 px-4">
                     <span class="px-2.5 py-1 rounded-full text-xs font-black bg-violet-100 text-violet-800">${escapeHtml(item.paidBy || 'Not Specified')}</span>
                 </td>
@@ -4588,10 +4743,11 @@ function renderExpenseTable(filteredData) {
                         </div>
 
                         <!-- Details Bar: Notes & Vendor -->
-                        ${(notes || recipient) ? `
+                        ${(notes || recipient || (item.tags || []).length) ? `
                             <div class="bg-slate-50/80 rounded-xl p-2.5 text-xs text-slate-600 space-y-1 border border-slate-100">
                                 ${notes ? `<p class="line-clamp-2"><span class="font-bold text-slate-700">Note:</span> ${escapeHtml(notes)}</p>` : ''}
                                 ${recipient ? `<p><span class="font-bold text-slate-700">To:</span> ${escapeHtml(recipient)}</p>` : ''}
+                                ${(item.tags || []).length ? `<p>${tagChipsHtml(item)}</p>` : ''}
                             </div>
                         ` : ''}
 
@@ -5225,6 +5381,7 @@ function openExpenseModal(editId = null) {
         document.getElementById("inputPaidTo").value = item.paidTo || item.vendor || "";
         document.getElementById("inputPaymentMethod").value = item.paymentMethod || "UPI / GPay / PhonePe";
         document.getElementById("inputNotes").value = item.notes || item.description || "";
+        if (document.getElementById("inputTags")) document.getElementById("inputTags").value = (item.tags || []).join(', ');
 
         // Preserve existing receipt attachment
         currentSelectedReceiptBase64 = item.receipt || null;
@@ -5280,6 +5437,7 @@ function openExpenseModal(editId = null) {
         document.getElementById("inputPaymentMethod").value = "UPI / GPay / PhonePe";
         document.getElementById("inputPaidTo").value = "";
         document.getElementById("inputNotes").value = "";
+        if (document.getElementById("inputTags")) document.getElementById("inputTags").value = "";
         currentSelectedReceiptBase64 = null;
         removeReceiptInput();
         window.currentEditingItem = null;
@@ -5504,6 +5662,7 @@ async function saveExpense(e) {
         paymentMethod: paymentMethod,
         notes: notes,
         description: notes,
+        tags: SpendIntel.normalizeTags((document.getElementById('inputTags') || {}).value || ''),
         receipt: currentSelectedReceiptBase64 !== undefined ? currentSelectedReceiptBase64 : (existingRecord ? existingRecord.receipt : null),
         clientUpdatedAt: new Date().toISOString()
     };
@@ -5948,6 +6107,8 @@ function openTransactionDetailModal(id) {
     if (methodEl) methodEl.textContent = item.paymentMethod || 'UPI';
     if (cycleEl) cycleEl.textContent = item.billingCycle || 'Standard';
     if (notesEl) notesEl.textContent = item.notes || item.description || '-';
+    const tagsEl = document.getElementById('detailTags');
+    if (tagsEl) tagsEl.innerHTML = tagChipsHtml(item) || '<span class="text-slate-400">-</span>';
 
     if (receiptContainer && receiptImg) {
         if (item.receipt) {

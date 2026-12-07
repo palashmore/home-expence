@@ -3134,6 +3134,17 @@ html:is([data-dash-design="new"], [data-dash-design="minimal"], [data-dash-desig
 .si-month { display: grid; grid-template-columns: 3.4rem 1fr auto; align-items: center; gap: .5rem; font-size: var(--fs-xs); color: var(--ink-2); }
 .si-track { height: .45rem; border-radius: 999px; background: var(--line-1); overflow: hidden; }
 .si-fill { height: 100%; background: var(--brand-600); border-radius: 999px; }
+.si-tags { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .4rem; }
+.tag-chip { display: inline-flex; align-items: center; gap: .3rem; min-height: 36px; padding: 0 .6rem; border-radius: 999px; font-size: .6875rem; font-weight: var(--fw-heading); background: var(--surface-2); border: 1px solid var(--line-1); color: var(--brand-600); margin: 0 .2rem .1rem 0; vertical-align: middle; }
+.si-goal-track { margin: .35rem 0 .2rem; }
+.si-fill-done { background: var(--sem-success); }
+.si-goal-form { display: grid; gap: .4rem; margin-top: .6rem; }
+.si-input { min-height: 44px; padding: 0 .7rem; border: 1px solid var(--line-1); border-radius: var(--r-md); background: var(--surface-1); font-size: var(--fs-sm); color: var(--ink-1); }
+button.gs-row { display: flex; justify-content: space-between; align-items: center; gap: .5rem; width: 100%; min-height: 44px; padding: .3rem 0; border-top: 1px solid var(--line-1); text-align: left; font-size: var(--fs-xs); color: var(--ink-2); }
+.gs-row span { min-width: 0; }
+.gs-row small { display: block; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gs-row strong { white-space: nowrap; color: var(--ink-1); }
+#globalSearchResults .si-title { margin-top: .6rem; }
 button.si-recent { display: flex; justify-content: space-between; gap: .5rem; width: 100%; min-height: 44px; align-items: center; text-align: left; font-size: var(--fs-xs); color: var(--ink-2); }
 .si-recent strong { white-space: nowrap; }
 

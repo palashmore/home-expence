@@ -37,7 +37,7 @@ function parseDay(raw) {
 // refused rather than stored, so the field cannot become a dumping ground. An
 // empty object clears the preference. Used for the household default (config)
 // and for the per-user preference an administrator assigns (edit_user).
-const DASHBOARD_SECTIONS = ['kpi', 'insights', 'changes', 'chart-category', 'chart-family', 'chart-trend', 'chart-payment',
+const DASHBOARD_SECTIONS = ['kpi', 'insights', 'changes', 'goals', 'chart-category', 'chart-family', 'chart-trend', 'chart-payment',
     'bills', 'reimbursement', 'staff', 'top', 'recent', 'timeline'];
 function dashboardUiErrors(ui) {
     const out = [];
@@ -168,6 +168,34 @@ function validateConfigPayload(body) {
                 errors.push({ field: `${where}.dueDay`, message: 'Due day must be a whole number between 1 and 31.' });
             }
         });
+    }
+
+    if (body.savingsGoals !== undefined) {
+        if (!Array.isArray(body.savingsGoals)) {
+            errors.push({ field: 'savingsGoals', message: 'Savings goals must be a list.' });
+        } else if (body.savingsGoals.length > 20) {
+            errors.push({ field: 'savingsGoals', message: 'At most 20 savings goals.' });
+        } else {
+            body.savingsGoals.forEach((g, i) => {
+                const where = `savingsGoals[${i}]`;
+                if (!g || typeof g !== 'object') {
+                    errors.push({ field: where, message: 'Savings goal entry is malformed.' });
+                    return;
+                }
+                const name = String(g.name || '').trim();
+                if (!name || name.length > 60) errors.push({ field: `${where}.name`, message: 'Goal name is required (up to 60 characters).' });
+                const target = parseAmount(g.target);
+                if (target === null || target <= 0) errors.push({ field: `${where}.target`, message: 'Goal target must be a number above zero.' });
+                if (g.saved !== undefined && g.saved !== null) {
+                    const saved = parseAmount(g.saved);
+                    if (saved === null || saved < 0) errors.push({ field: `${where}.saved`, message: 'Saved amount cannot be negative.' });
+                }
+                const d = g.targetDate;
+                if (d !== undefined && d !== null && d !== '' && !(/^\d{4}-\d{2}-\d{2}$/.test(String(d)) && !isNaN(new Date(d).getTime()))) {
+                    errors.push({ field: `${where}.targetDate`, message: 'Target date must be YYYY-MM-DD.' });
+                }
+            });
+        }
     }
 
     if (body.householdCycle && typeof body.householdCycle === 'object') {

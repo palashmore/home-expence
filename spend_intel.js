@@ -121,7 +121,87 @@
         return out.sort((a, b) => b.months.length - a.months.length || b.amount - a.amount);
     }
 
-    const api = { whatChanged, vendorProfile, subscriptions, shiftMonth };
+    // Tags: free-form labels that cut across categories. One canonical form
+    // on both sides of the API: lowercase, no '#', spaces to '-', at most 10.
+    function normalizeTags(raw) {
+        const parts = Array.isArray(raw) ? raw : (typeof raw === 'string' ? raw.split(/[,\n]/) : []);
+        const out = [];
+        for (const p of parts) {
+            const t = String(p || '').trim().replace(/^#+/, '').toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9_-]/g, '').slice(0, 24);
+            if (t && !out.includes(t)) out.push(t);
+            if (out.length >= 10) break;
+        }
+        return out;
+    }
+    function tagTotals(list) {
+        const m = {};
+        for (const e of (list || [])) {
+            if (!e || e.isDeleted) continue;
+            for (const t of (e.tags || [])) { m[t] = m[t] || { tag: t, total: 0, count: 0 }; m[t].total += amt(e); m[t].count++; }
+        }
+        return Object.values(m).sort((a, b) => b.total - a.total);
+    }
+
+    // One box for everything: every token must appear somewhere in the item.
+    function search(q, o) {
+        o = o || {};
+        const tokens = String(q || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+        const empty = { expenses: [], vendors: [], tags: [], staff: [], bills: [] };
+        if (!tokens.length) return empty;
+        const hit = (hay) => { const h = String(hay).toLowerCase(); return tokens.every(t => h.includes(t)); };
+        const items = (o.expenses || []).filter(e => e && !e.isDeleted);
+        const hay = (e) => [e.date, e.amount, e.category, e.paidBy, vendorOf(e), e.notes || e.description, e.paymentMethod, (e.tags || []).map(t => '#' + t).join(' ')]
+            .filter(v => v !== undefined && v !== null && v !== '').join(' ');
+        const expenses = items.filter(e => hit(hay(e))).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, o.limit || 20);
+        const vend = {};
+        for (const e of items) {
+            const v = vendorOf(e);
+            if (!v || !hit(v)) continue;
+            const k = v.toLowerCase();
+            vend[k] = vend[k] || { vendor: v, count: 0, total: 0 };
+            vend[k].count++; vend[k].total += amt(e);
+        }
+        const tagCount = {};
+        for (const e of items) for (const t of (e.tags || [])) if (hit('#' + t)) tagCount[t] = (tagCount[t] || 0) + 1;
+        return {
+            expenses,
+            vendors: Object.values(vend).sort((a, b) => b.count - a.count).slice(0, 5),
+            tags: Object.keys(tagCount).map(t => ({ tag: t, count: tagCount[t] })).sort((a, b) => b.count - a.count).slice(0, 8),
+            staff: (o.staff || []).filter(s => s && hit([s.name, s.shortName, s.category, s.role].filter(Boolean).join(' '))).slice(0, 5),
+            bills: (o.bills || []).filter(b => b && hit([b.name, b.category].filter(Boolean).join(' '))).slice(0, 5)
+        };
+    }
+
+    // Savings goals are funded from what a month left over.
+    function monthSurplus(list, key, isIncome) {
+        let income = 0, spend = 0;
+        for (const e of (list || [])) {
+            if (!e || e.isDeleted || monthKeyOf(e) !== key) continue;
+            if (isIncome && isIncome(e)) income += amt(e); else spend += amt(e);
+        }
+        return { income, spend, surplus: income - spend };
+    }
+    function goalProgress(goal, today) {
+        const target = Number(goal && goal.target) || 0;
+        const saved = Number(goal && goal.saved) || 0;
+        const remaining = Math.max(0, target - saved);
+        const t = today || new Date();
+        let monthsLeft = 0;
+        if (goal && goal.targetDate) {
+            const [y, m] = String(goal.targetDate).split('-').map(Number);
+            monthsLeft = Math.max(0, (y - t.getFullYear()) * 12 + (m - 1 - t.getMonth()));
+        }
+        return {
+            target, saved, remaining,
+            pct: target > 0 ? Math.min(100, Math.round(saved / target * 100)) : 0,
+            done: target > 0 && saved >= target,
+            monthsLeft,
+            perMonth: remaining > 0 ? (monthsLeft > 0 ? remaining / monthsLeft : remaining) : 0,
+            overdue: !!(goal && goal.targetDate) && remaining > 0 && monthsLeft === 0 && String(goal.targetDate) < t.toISOString().slice(0, 10)
+        };
+    }
+
+    const api = { whatChanged, vendorProfile, subscriptions, shiftMonth, normalizeTags, tagTotals, search, monthSurplus, goalProgress };
     root.SpendIntel = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -190,6 +190,11 @@
         a175: function (event) { addStaffAdvance(event); },
         a176: function (event) { closeVendorProfile(); },
         a177: function (event) { openVendorProfile(this.textContent); },
+        a178: function (event) { addSavingsGoal(event); },
+        a179: function (event) { toggleGoalForm(this); },
+        a180: function (event) { openGlobalSearch(); },
+        a181: function (event) { closeGlobalSearch(); },
+        a182: function (event) { runGlobalSearch(); },
     };
 
     // A click lands on the icon inside a button, not on the button, so the

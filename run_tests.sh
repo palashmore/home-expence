@@ -74,7 +74,7 @@ echo
 if [ "$#" -gt 0 ]; then
     SUITES=("$@")
 else
-    SUITES=(test_boot_suite.js test_cloud_recovery_suite.js test_verification_suite.js test_master_settings_and_expenses.js test_config_rules_suite.js test_dashboard_config_suite.js test_password_suite.js test_notifications_suite.js test_permissions_suite.js test_production_correction_suite.js test_hardening_suite.js test_v3_features_suite.js test_spend_intel_suite.js)
+    SUITES=(test_boot_suite.js test_cloud_recovery_suite.js test_verification_suite.js test_master_settings_and_expenses.js test_config_rules_suite.js test_dashboard_config_suite.js test_password_suite.js test_notifications_suite.js test_permissions_suite.js test_production_correction_suite.js test_hardening_suite.js test_v3_features_suite.js test_spend_intel_suite.js test_v4_features_suite.js)
 fi
 
 FAILED=0

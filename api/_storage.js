@@ -4,6 +4,7 @@ const path = require('path');
 const cloudSync = require('./_cloud_sync');
 const cloudStore = require('./_cloud_store');
 const paths = require('./_paths');
+const intel = require('../spend_intel.js');
 
 const DATA_DIR = paths.DATA_DIR;
 const HOUSEHOLDS_DIR = paths.HOUSEHOLDS_DIR;
@@ -850,6 +851,7 @@ async function saveHouseholdExpense(householdId, record, actorUser = 'System') {
     const billingCycle = record.billingCycle || calculateStaffBillingCycle(category, record.date);
     const paidTo = record.paidTo !== undefined ? record.paidTo : (record.vendor !== undefined ? record.vendor : (existing ? (existing.paidTo || existing.vendor || '') : ''));
     const notes = record.notes !== undefined ? record.notes : (record.description !== undefined ? record.description : (existing ? (existing.notes || existing.description || '') : ''));
+    const tags = record.tags !== undefined ? intel.normalizeTags(record.tags) : (existing && Array.isArray(existing.tags) ? existing.tags : []);
 
     let paidBy = record.paidBy;
     if (paidBy === undefined || paidBy === null || paidBy === '') {
@@ -885,6 +887,7 @@ async function saveHouseholdExpense(householdId, record, actorUser = 'System') {
         paymentMethod: record.paymentMethod || (existing ? existing.paymentMethod : 'UPI'),
         notes: notes,
         description: notes,
+        tags: tags,
         billingCycle: billingCycle,
         receipt: receipt,
         receiptStatus: receiptStatus,

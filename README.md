@@ -77,6 +77,22 @@ pay, is listed as a likely subscription with its yearly cost and usual day.
 "Add as bill" (needs `bill.manage`) puts it in the bills list so reminders and
 auto-post apply; "Not a subscription" hides it on that device.
 
+**Savings goals.** Named targets with an optional date, stored in the household
+config (`savingsGoals`, validated server-side). The dashboard card shows
+progress, what is still needed per month to make the date, and this month's
+surplus so far; "Add money" defaults to that surplus. Managing goals needs
+`settings.manage`.
+
+**Search everything.** The magnifier in the header (or Ctrl+K) searches
+expenses, vendors, tags, staff and bills from one box. Every word typed must
+appear somewhere in the item. Results open the transaction, the vendor
+profile, the tag filter or the relevant tab.
+
+**Tags.** Free-form labels on an expense ("trip", "diwali", "medical") that cut
+across categories. Stored lowercase without "#", at most ten per expense. Tags
+show as chips on the ledger and the transaction detail, `#tag` works in the
+ledger search, and the dashboard totals the period by tag.
+
 **Cheap polling.** The expense list carries an ETag; the seven-second refresh
 answers `304` with no body while nothing has changed.
 
@@ -261,7 +277,8 @@ afterwards.
 | `test_permissions_suite.js` | the permission registry, per-user overrides, closed authorization gaps |
 | `test_hardening_suite.js` | static allowlist, security headers, sign-in throttle, expense-list ETag |
 | `test_v3_features_suite.js` | bill auto-post, category budget alerts, staff advance ledger |
-| `test_spend_intel_suite.js` | month-over-month changes, vendor profiles, subscription detection (pure, no server) |
+| `test_spend_intel_suite.js` | month-over-month changes, vendor profiles, subscription detection, tags, search, goal maths (pure, no server) |
+| `test_v4_features_suite.js` | tags round-trip through the API, savings-goal validation and storage |
 
 `run_audit.sh` drives a real browser at 390×844 with touch emulation, checking
 tap targets, overflow at six phone widths, theme coverage across every tab, and

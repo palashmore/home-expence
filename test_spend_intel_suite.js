@@ -76,5 +76,46 @@ console.log('\n--- TEST 3: subscriptions ---');
     assert(stale.length === 0, 'outside the six-month window nothing is flagged');
 }
 
+console.log('\n--- TEST 4: tags ---');
+{
+    const t = SI.normalizeTags('#Trip, Diwali 2026,,  medical ,trip, #Trip');
+    assert(t.join(',') === 'trip,diwali-2026,medical', `tags are lowercased, de-hashed, hyphenated and unique (${t.join(',')})`);
+    assert(SI.normalizeTags(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k']).length === 10, 'at most ten tags');
+    assert(SI.normalizeTags('<script>alert(1)</script>').join(',') === 'scriptalert1script', 'only [a-z0-9_-] survive');
+    assert(SI.normalizeTags(null).length === 0 && SI.normalizeTags(42).length === 0, 'junk input is an empty list');
+    const tagged = [x('2026-07-01', 100, 'Food', 'A', { tags: ['trip'] }), x('2026-07-02', 250, 'Fuel', 'B', { tags: ['trip', 'car'] }), x('2026-07-03', 9, 'Food', 'C', { tags: ['trip'], isDeleted: true })];
+    const totals = SI.tagTotals(tagged);
+    assert(totals[0].tag === 'trip' && totals[0].total === 350 && totals[0].count === 2 && totals[1].tag === 'car', 'tag totals ignore deleted records and sort by total');
+}
+
+console.log('\n--- TEST 5: search ---');
+{
+    const list = ledger.concat([x('2026-07-21', 1200, 'Travel', 'IRCTC', { notes: 'Goa trip tickets', tags: ['trip'] })]);
+    const staff = [{ name: 'Nilima Nikose', category: 'Chef - Nilima' }];
+    const bills = [{ name: 'Netflix', category: 'Entertainment', dueDay: 15 }];
+    const r = SI.search('netflix', { expenses: list, staff, bills, isIncome });
+    assert(r.expenses.length === 3 && r.expenses[0].date === '2026-07-14', 'matching expenses come newest first');
+    assert(r.vendors.length === 1 && r.vendors[0].count === 3 && r.vendors[0].total === 1947, 'the vendor is summarised once');
+    assert(r.bills.length === 1 && r.staff.length === 0, 'the bill matches, staff do not');
+    const two = SI.search('goa trip', { expenses: list });
+    assert(two.expenses.length === 1 && two.expenses[0].paidTo === 'IRCTC', 'every word must match the same item');
+    assert(SI.search('#tri', { expenses: list }).tags[0].tag === 'trip', 'tags are searchable with a hash');
+    assert(SI.search('nilima', { expenses: list, staff }).staff.length === 1, 'staff match by name');
+    assert(SI.search('   ', { expenses: list }).expenses.length === 0, 'blank input finds nothing');
+}
+
+console.log('\n--- TEST 6: savings goals ---');
+{
+    const m = SI.monthSurplus(ledger, '2026-06', isIncome);
+    assert(m.income === 50000 && m.spend === 4849 && m.surplus === 45151, `June surplus is income minus spend (${m.surplus})`);
+    const p = SI.goalProgress({ target: 60000, saved: 15000, targetDate: '2027-06-01' }, new Date(2026, 11, 8));
+    assert(p.pct === 25 && p.remaining === 45000 && p.monthsLeft === 6 && p.perMonth === 7500 && !p.done && !p.overdue, 'progress, months left and the monthly need are right');
+    const late = SI.goalProgress({ target: 1000, saved: 100, targetDate: '2026-01-01' }, new Date(2026, 11, 8));
+    assert(late.overdue && late.monthsLeft === 0 && late.perMonth === 900, 'a missed date is overdue with the balance due now');
+    const done = SI.goalProgress({ target: 1000, saved: 1200 }, new Date(2026, 11, 8));
+    assert(done.done && done.pct === 100 && done.remaining === 0 && done.perMonth === 0, 'a reached goal is capped at 100%');
+    assert(SI.goalProgress({ target: 0, saved: 0 }).pct === 0, 'a zero target does not divide by zero');
+}
+
 console.log(`\n====================================================\nTest Results: ${passed} PASSED, ${failed} FAILED\n====================================================`);
 process.exit(failed ? 1 : 0);

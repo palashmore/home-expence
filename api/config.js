@@ -398,6 +398,17 @@ module.exports = async function handler(req, res) {
                 }).filter(Boolean);
             }
 
+            if (Array.isArray(body.savingsGoals)) {
+                body.savingsGoals = body.savingsGoals.map((g, idx) => ({
+                    id: String(g.id || `goal-${Date.now()}-${idx}`),
+                    name: String(g.name).trim(),
+                    target: rules.parseAmount(g.target),
+                    saved: rules.parseAmount(g.saved) || 0,
+                    targetDate: g.targetDate ? String(g.targetDate) : '',
+                    createdAt: g.createdAt || new Date().toISOString()
+                }));
+            }
+
             // Normalization of monthly budget target
             if (body.monthlyBudgetLimit !== undefined) {
                 body.monthlyBudgetLimit = rules.parseAmount(body.monthlyBudgetLimit);

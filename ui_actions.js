@@ -196,6 +196,9 @@
         a181: function (event) { closeGlobalSearch(); },
         a182: function (event) { runGlobalSearch(); },
         a183: function (event) { startVoiceEntry(this); },
+        a184: function (event) { openDateRangeModal(); },
+        a185: function (event) { applyCustomDateRange(document.getElementById('rangeFrom').value, document.getElementById('rangeTo').value); },
+        a186: function (event) { closeDateRangeModal(); },
     };
 
     // A click lands on the icon inside a button, not on the button, so the

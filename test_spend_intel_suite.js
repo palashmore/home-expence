@@ -129,5 +129,17 @@ console.log('\n--- TEST 7: speech to the quick-add line ---');
     assert(n('') === '' && n(null) === '', 'nothing said is an empty line');
 }
 
+console.log('\n--- TEST 8: custom date range ---');
+{
+    const today = new Date(2026, 11, 7);
+    const r = SI.dateRange;
+    assert(JSON.stringify(r('2026-12-01', '2026-12-05', today)) === '{"from":"2026-12-01","to":"2026-12-05"}', 'a normal pair is kept');
+    assert(JSON.stringify(r('2026-12-05', '2026-12-01', today)) === '{"from":"2026-12-01","to":"2026-12-05"}', 'reversed dates are swapped');
+    assert(JSON.stringify(r('2026-12-03', '', today)) === '{"from":"2026-12-03","to":"2026-12-07"}', 'a blank To runs up to today');
+    assert(JSON.stringify(r('', '2026-11-20', today)) === '{"from":"2026-11-20","to":"2026-11-20"}', 'a blank From means that single day');
+    assert(JSON.stringify(r('2027-01-10', '', today)) === '{"from":"2027-01-10","to":"2027-01-10"}', 'a future From with no To is that day, not a reversed range');
+    assert(r('', '', today) === null && r('next week', 'soon', today) === null, 'nothing usable is null');
+}
+
 console.log(`\n====================================================\nTest Results: ${passed} PASSED, ${failed} FAILED\n====================================================`);
 process.exit(failed ? 1 : 0);

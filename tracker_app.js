@@ -2109,7 +2109,10 @@ function updateMobileFilterSummary() {
     let customFilterCount = 0;
 
     let periodStr = "";
-    if (dashboardFilters.month === "all" && dashboardFilters.year === "all") {
+    if (dashboardFilters.dateFrom || dashboardFilters.dateTo) {
+        periodStr = currentPeriodLabel();
+        customFilterCount++;
+    } else if (dashboardFilters.month === "all" && dashboardFilters.year === "all") {
         periodStr = "All Time";
         customFilterCount++;
     } else if (dashboardFilters.month === "all") {
@@ -2329,6 +2332,8 @@ function syncFilterControlsToState() {
     if (met) met.value = dashboardFilters.paymentMethod;
     if (t) t.value = dashboardFilters.expenseType;
     if (s) s.value = dashboardFilters.searchVal;
+    ['filterDateFrom', 'rangeFrom'].forEach(id => { const el = document.getElementById(id); if (el) el.value = dashboardFilters.dateFrom || ''; });
+    ['filterDateTo', 'rangeTo'].forEach(id => { const el = document.getElementById(id); if (el) el.value = dashboardFilters.dateTo || ''; });
 
     const mm = document.getElementById("mobileFilterMonth");
     const my = document.getElementById("mobileFilterYear");
@@ -2409,7 +2414,8 @@ const PERIOD_SWITCH_BUTTONS = {
     'today': 'mPeriodToday',
     'this-week': 'mPeriodWeek',
     'this-month': 'mPeriodMonth',
-    'this-year': 'mPeriodYear'
+    'this-year': 'mPeriodYear',
+    'custom': 'mPeriodCustom'
 };
 const PERIOD_SWITCH_LABELS = {
     'today': 'Today',
@@ -2449,16 +2455,34 @@ function toggleCustomDateRange() {
     if (drawer) drawer.classList.toggle("hidden");
 }
 
-function applyCustomDateRange() {
-    const fromInput = document.getElementById("filterDateFrom");
-    const toInput = document.getElementById("filterDateTo");
-
-    if (fromInput && fromInput.value) dashboardFilters.dateFrom = fromInput.value;
-    if (toInput && toInput.value) dashboardFilters.dateTo = toInput.value;
-    activePeriodPreset = null;
+function applyCustomDateRange(from, to) {
+    if (from === undefined && to === undefined) {
+        from = (document.getElementById("filterDateFrom") || {}).value;
+        to = (document.getElementById("filterDateTo") || {}).value;
+    }
+    const range = SpendIntel.dateRange(from, to);
+    if (!range) { showToast('error', 'Pick a date', 'Choose at least a From or a To date.'); return; }
+    dashboardFilters.dateFrom = range.from;
+    dashboardFilters.dateTo = range.to;
+    activePeriodPreset = 'custom';
+    syncFilterControlsToState();
     updatePeriodSwitch();
-
+    closeDateRangeModal();
+    if (typeof closeMobileFilterSheet === 'function') closeMobileFilterSheet();
+    triggerHaptic('tap');
     renderAllViews();
+}
+function openDateRangeModal() {
+    const m = document.getElementById('dateRangeModal');
+    if (!m) return;
+    syncFilterControlsToState();
+    m.classList.remove('hidden');
+    const f = document.getElementById('rangeFrom');
+    if (f) f.focus();
+}
+function closeDateRangeModal() {
+    const m = document.getElementById('dateRangeModal');
+    if (m) m.classList.add('hidden');
 }
 
 function clearCustomDateRange() {
@@ -2472,6 +2496,8 @@ function clearCustomDateRange() {
     const toInput = document.getElementById("filterDateTo");
     if (fromInput) fromInput.value = "";
     if (toInput) toInput.value = "";
+    syncFilterControlsToState();
+    closeDateRangeModal();
     const drawer = document.getElementById("customDateDrawer");
     if (drawer) drawer.classList.add("hidden");
     renderAllViews();
@@ -2678,7 +2704,8 @@ function renderDashboard(filtered) {
     const titleEl = document.getElementById("dashboardPeriodTitle");
     if (titleEl) titleEl.innerHTML = periodTitleStr;
 
-    const periodVal = dashboardFilters.month === "all" ? "All Time" : `${dashboardFilters.month} ${dashboardFilters.year}`;
+    const periodVal = (dashboardFilters.dateFrom || dashboardFilters.dateTo) ? currentPeriodLabel()
+        : (dashboardFilters.month === "all" ? "All Time" : `${dashboardFilters.month} ${dashboardFilters.year}`);
     const hdrText = document.getElementById("hdrPeriodText");
     const hdrBadge = document.getElementById("hdrPeriodBadge");
     if (hdrText) {
@@ -2961,7 +2988,8 @@ function spendIntelHtml(periodList) {
     const scoped = dashboardScopedExpenses();
     const inr = (n) => formatINR(Math.round(n));
 
-    if (dashboardFilters.month !== 'all' && dashboardFilters.year !== 'all') {
+    // A custom date range is not a month, so there is no "last month" to compare.
+    if (dashboardFilters.month !== 'all' && dashboardFilters.year !== 'all' && !dashboardFilters.dateFrom && !dashboardFilters.dateTo) {
         const curKey = `${dashboardFilters.year}-${String(MONTHS.indexOf(dashboardFilters.month) + 1).padStart(2, '0')}`;
         const c = SpendIntel.whatChanged(scoped, curKey, null, isIncomeItem);
         if (c.curTotal > 0 || c.prevTotal > 0) {

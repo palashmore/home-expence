@@ -882,11 +882,13 @@
                     <button type="button" id="mPeriodToday" aria-pressed="false"
                         data-click="a054">Today</button>
                     <button type="button" id="mPeriodWeek" aria-pressed="false"
-                        data-click="a055">Weekly</button>
+                        data-click="a055">Week</button>
                     <button type="button" id="mPeriodMonth" aria-pressed="true"
-                        data-click="a047">Monthly</button>
+                        data-click="a047">Month</button>
                     <button type="button" id="mPeriodYear" aria-pressed="false"
-                        data-click="a049">Yearly</button>
+                        data-click="a049">Year</button>
+                    <button type="button" id="mPeriodCustom" aria-pressed="false"
+                        data-click="a184" title="Pick your own dates">Dates</button>
                 </div>
             </div>
 
@@ -3312,6 +3314,38 @@
     </div>
 
     <!-- ================= MODAL 2: TRANSACTION DETAIL VIEW ================= -->
+    <!-- Custom date range for the dashboard and ledger (phone switch "Dates",
+         the phone filter sheet; desktop also has the inline drawer). -->
+    <div id="dateRangeModal" class="modal-backdrop fixed inset-0 z-[60] hidden flex items-end sm:items-center justify-center p-2 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="dateRangeModalTitle">
+        <div class="modal-content glass-card bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-sm w-full flex flex-col overflow-hidden">
+            <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center gap-2">
+                <h3 class="text-sm font-bold text-white flex items-center" id="dateRangeModalTitle">
+                    <svg class="ic text-indigo-400 mr-2" aria-hidden="true"><use href="#i-calendar-days"></use></svg> Pick dates
+                </h3>
+                <button type="button" data-click="a186" class="text-slate-400 hover:text-white min-w-[44px] min-h-[44px] flex items-center justify-center" aria-label="Close">
+                    <svg class="ic text-lg" aria-hidden="true"><use href="#i-x"></use></svg>
+                </button>
+            </div>
+            <div class="p-4 space-y-3 text-xs">
+                <p class="text-slate-500">Everything on the dashboard and in the ledger follows these dates until you clear them. Leave one blank for a single day or "up to today".</p>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold uppercase tracking-wider text-slate-500 mb-1" for="rangeFrom">From</label>
+                        <input type="date" id="rangeFrom" class="w-full min-h-[44px] px-3 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block font-semibold uppercase tracking-wider text-slate-500 mb-1" for="rangeTo">To</label>
+                        <input type="date" id="rangeTo" class="w-full min-h-[44px] px-3 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold focus:border-indigo-500">
+                    </div>
+                </div>
+                <div class="flex gap-2 pt-1">
+                    <button type="button" data-click="a046" class="flex-1 min-h-[44px] rounded-xl border border-slate-200 bg-white text-slate-600 font-semibold">Clear</button>
+                    <button type="button" data-click="a185" class="flex-1 min-h-[44px] rounded-xl bg-indigo-600 text-white font-semibold shadow-sm">Apply</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Search everything: expenses, vendors, tags, staff and bills from one box. -->
     <div id="globalSearchModal" class="modal-backdrop fixed inset-0 z-[60] hidden flex items-start justify-center p-2 sm:p-6" role="dialog" aria-modal="true" aria-label="Search everything">
         <div class="modal-content glass-card bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden mt-2 sm:mt-10">
@@ -3870,6 +3904,10 @@
                     </div>
                 </div>
 
+                <button type="button" data-click="a184" class="w-full min-h-[44px] px-3 py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-semibold rounded-xl border border-indigo-200 flex items-center justify-center gap-2">
+                    <svg class="ic text-indigo-600" aria-hidden="true"><use href="#i-calendar-days"></use></svg> Pick your own dates
+                </button>
+
                 <!-- Payment Method -->
                 <div>
                     <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5" for="mobileFilterPaymentMethod">Payment Method</label>
@@ -4396,11 +4434,11 @@
 
     <!-- Core Application Logic -->
     </template>
-    <script src="spend_intel.js?v=5.11.0"></script>
-    <script src="tracker_app.js?v=5.11.0"></script>
-    <script src="advance_modules.js?v=5.11.0"></script>
-    <script src="ui_actions.js?v=5.11.0"></script>
-    <script src="dashboard_ui.js?v=5.11.0"></script>
-    <script src="modal_ui.js?v=5.11.0"></script>
+    <script src="spend_intel.js?v=5.12.0"></script>
+    <script src="tracker_app.js?v=5.12.0"></script>
+    <script src="advance_modules.js?v=5.12.0"></script>
+    <script src="ui_actions.js?v=5.12.0"></script>
+    <script src="dashboard_ui.js?v=5.12.0"></script>
+    <script src="modal_ui.js?v=5.12.0"></script>
 </body>
 </html>

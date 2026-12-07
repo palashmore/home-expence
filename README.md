@@ -100,6 +100,13 @@ filler words and feeds the result to the same quick-add parser as typed text.
 The form is filled, never saved, until you press Save. The server allows the
 microphone for its own origin only (Permissions-Policy).
 
+**Custom dates.** The phone period switch has a fifth state, "Dates", and the
+phone filter sheet a "Pick your own dates" button; desktop keeps the inline
+Custom Range drawer. All three feed one rule: a blank From means that single
+day, a blank To means up to today, reversed dates are swapped. The dashboard,
+the ledger, the header badge and the filter summary all follow the range
+until it is cleared.
+
 **Cheap polling.** The expense list carries an ETag; the seven-second refresh
 answers `304` with no body while nothing has changed.
 

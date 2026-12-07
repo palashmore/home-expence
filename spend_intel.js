@@ -242,7 +242,22 @@
         return out.join(' ');
     }
 
-    const api = { whatChanged, vendorProfile, subscriptions, shiftMonth, normalizeTags, tagTotals, search, monthSurplus, goalProgress, normalizeSpeech };
+    // A custom date range as the user typed it: either end may be blank, and
+    // they may be the wrong way round. Returns null when both are blank.
+    function dateRange(from, to, today) {
+        const ok = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !isNaN(new Date(v).getTime());
+        let a = ok(from) ? String(from) : '';
+        let b = ok(to) ? String(to) : '';
+        if (!a && !b) return null;
+        const t = today || new Date();
+        const todayKey = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
+        if (!a) a = b;
+        if (!b) b = a > todayKey ? a : todayKey;
+        if (a > b) [a, b] = [b, a];
+        return { from: a, to: b };
+    }
+
+    const api = { whatChanged, vendorProfile, subscriptions, shiftMonth, normalizeTags, tagTotals, search, monthSurplus, goalProgress, normalizeSpeech, dateRange };
     root.SpendIntel = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

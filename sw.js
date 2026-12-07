@@ -1,5 +1,5 @@
 // HomeExpenses Progressive Web App Service Worker
-const CACHE_NAME = 'homeexpenses-v22';
+const CACHE_NAME = 'homeexpenses-v23';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

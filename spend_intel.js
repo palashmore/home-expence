@@ -201,7 +201,48 @@
         };
     }
 
-    const api = { whatChanged, vendorProfile, subscriptions, shiftMonth, normalizeTags, tagTotals, search, monthSurplus, goalProgress };
+    // Speech to the quick-add line: number words become digits ("four eighty"
+    // -> 480, "two thousand five hundred" -> 2500) and filler words go.
+    const SMALL = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+    const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+    const SCALE = { hundred: 100, thousand: 1000, k: 1000, lakh: 100000, lakhs: 100000, lac: 100000, crore: 10000000 };
+    const FILLER = new Set(['paid', 'spent', 'pay', 'add', 'rupees', 'rupee', 'rs', 'rupaye', 'rupaiya', 'ka', 'ke', 'ko', 'ki', 'me', 'mein', 'se', 'to', 'for', 'on', 'at', 'of', 'the', 'a', 'an', 'by', 'via', 'through', 'and', 'expense', 'entry']);
+    function numberWordsToDigits(words) {
+        // No scale word: spoken digits run together ("four eighty" is 480,
+        // "twenty four" is 24, "twelve fifty" is 1250).
+        if (!words.some(w => SCALE[w] !== undefined)) {
+            let out = '';
+            for (let i = 0; i < words.length; i++) {
+                const w = words[i];
+                if (TENS[w] !== undefined && i + 1 < words.length && SMALL[words[i + 1]] > 0 && SMALL[words[i + 1]] < 10) { out += TENS[w] + SMALL[words[i + 1]]; i++; }
+                else out += (TENS[w] !== undefined ? TENS[w] : (SMALL[w] !== undefined ? SMALL[w] : w));
+            }
+            return out;
+        }
+        let total = 0, cur = 0;
+        for (const w of words) {
+            if (/^\d+(\.\d+)?$/.test(w)) cur += Number(w);
+            else if (SMALL[w] !== undefined) cur += SMALL[w];
+            else if (TENS[w] !== undefined) cur += TENS[w];
+            else if (w === 'hundred') cur = (cur || 1) * 100;
+            else { total += (cur || 1) * SCALE[w]; cur = 0; }
+        }
+        return String(total + cur);
+    }
+    function normalizeSpeech(text) {
+        const words = String(text || '').toLowerCase().replace(/[^a-z0-9.\s]/g, ' ').split(/\s+/).filter(Boolean);
+        const isNum = (w) => SMALL[w] !== undefined || TENS[w] !== undefined || SCALE[w] !== undefined || /^\d+(\.\d+)?$/.test(w);
+        const out = [];
+        for (let i = 0; i < words.length;) {
+            if (!isNum(words[i])) { if (!FILLER.has(words[i])) out.push(words[i]); i++; continue; }
+            const run = [];
+            while (i < words.length && (isNum(words[i]) || (words[i] === 'and' && run.length && i + 1 < words.length && isNum(words[i + 1])))) { if (words[i] !== 'and') run.push(words[i]); i++; }
+            out.push(numberWordsToDigits(run));
+        }
+        return out.join(' ');
+    }
+
+    const api = { whatChanged, vendorProfile, subscriptions, shiftMonth, normalizeTags, tagTotals, search, monthSurplus, goalProgress, normalizeSpeech };
     root.SpendIntel = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

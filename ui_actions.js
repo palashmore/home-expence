@@ -195,6 +195,7 @@
         a180: function (event) { openGlobalSearch(); },
         a181: function (event) { closeGlobalSearch(); },
         a182: function (event) { runGlobalSearch(); },
+        a183: function (event) { startVoiceEntry(this); },
     };
 
     // A click lands on the icon inside a button, not on the button, so the

@@ -117,5 +117,17 @@ console.log('\n--- TEST 6: savings goals ---');
     assert(SI.goalProgress({ target: 0, saved: 0 }).pct === 0, 'a zero target does not divide by zero');
 }
 
+console.log('\n--- TEST 7: speech to the quick-add line ---');
+{
+    const n = SI.normalizeSpeech;
+    assert(n('Zomato four eighty UPI dinner') === 'zomato 480 upi dinner', 'spoken digits run together: four eighty is 480');
+    assert(n('paid five hundred rupees cash to DMart') === '500 cash dmart', 'filler words and "rupees" go, scale words multiply');
+    assert(n('two thousand five hundred card Amazon') === '2500 card amazon', 'thousand and hundred add up');
+    assert(n('twenty four hundred') === '2400' && n('twelve fifty') === '1250' && n('one lakh twenty thousand') === '120000', 'tens, hundreds and lakhs');
+    assert(n('Swiggy 480 UPI') === 'swiggy 480 upi', 'digits already spoken as digits pass through');
+    assert(n('one thousand and fifty petrol') === '1050 petrol', '"and" inside a number is ignored');
+    assert(n('') === '' && n(null) === '', 'nothing said is an empty line');
+}
+
 console.log(`\n====================================================\nTest Results: ${passed} PASSED, ${failed} FAILED\n====================================================`);
 process.exit(failed ? 1 : 0);

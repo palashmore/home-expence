@@ -36,6 +36,7 @@ async function testSecurityHeaders() {
         assert(csp.includes("default-src 'self'") && csp.includes("frame-ancestors 'none'"), `${p} carries a Content-Security-Policy`);
         assert(res.headers.get('x-content-type-options') === 'nosniff', `${p} carries X-Content-Type-Options`);
         assert(res.headers.get('x-frame-options') === 'DENY', `${p} carries X-Frame-Options`);
+        assert(/microphone=\(self\)/.test(res.headers.get('permissions-policy') || ''), `${p} allows the microphone for voice entry, nothing else`);
         assert(!!res.headers.get('referrer-policy'), `${p} carries Referrer-Policy`);
     }
     // The worker proxies every page sub-resource through its own fetch(), which

@@ -93,6 +93,13 @@ across categories. Stored lowercase without "#", at most ten per expense. Tags
 show as chips on the ledger and the transaction detail, `#tag` works in the
 ledger search, and the dashboard totals the period by tag.
 
+**Voice entry.** The mic beside the quick-add box listens through the
+browser's own speech recognition (Chrome, Safari; hidden where the browser
+has none), turns number words into digits ("four eighty" becomes 480), drops
+filler words and feeds the result to the same quick-add parser as typed text.
+The form is filled, never saved, until you press Save. The server allows the
+microphone for its own origin only (Permissions-Policy).
+
 **Cheap polling.** The expense list carries an ETag; the seven-second refresh
 answers `304` with no body while nothing has changed.
 

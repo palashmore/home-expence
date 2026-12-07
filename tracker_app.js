@@ -3121,6 +3121,47 @@ async function removeSavingsGoal(id) {
     await saveSavingsGoals(getSavingsGoals().filter(x => x.id !== id));
 }
 
+// ================= VOICE ENTRY =================
+// The browser transcribes (Chrome, Safari); the words go through the same
+// quick-add parser as typed text, and the user still presses Save.
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+let voiceRec = null;
+function startVoiceEntry(btn) {
+    // Resolved on each tap so a polyfill loaded later still counts.
+    const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+    if (!Ctor) { showToast('error', 'No voice input', 'This browser cannot transcribe speech. Try Chrome or Safari.'); return; }
+    if (voiceRec) { try { voiceRec.stop(); } catch (e) {} return; }
+    const modal = document.getElementById('expenseModal');
+    if (modal && modal.classList.contains('hidden')) openExpenseModal();
+    const rec = new Ctor();
+    rec.lang = /^hi/i.test(navigator.language || '') ? 'hi-IN' : 'en-IN';
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    voiceRec = rec;
+    if (btn) btn.classList.add('is-listening');
+    rec.onresult = (e) => {
+        const said = e.results && e.results[0] && e.results[0][0] ? e.results[0][0].transcript : '';
+        const text = SpendIntel.normalizeSpeech(said);
+        const q = document.getElementById('inputQuickAdd');
+        if (q) q.value = text;
+        applyQuickAddText(text);
+        showToast('success', 'Heard', `"${said}" - check the form, then save.`);
+    };
+    rec.onerror = (e) => {
+        const why = e && e.error;
+        showToast('error', 'Voice input failed', why === 'not-allowed' ? 'Allow the microphone for this site in the browser settings.'
+            : why === 'no-speech' ? 'Nothing was heard. Tap the mic and speak.' : (why || 'Try again.'));
+    };
+    // Chrome ends on silence by itself; this is for a browser that never does.
+    const guard = setTimeout(() => { try { rec.abort(); } catch (e) {} voiceRec = null; if (btn) btn.classList.remove('is-listening'); showToast('error', 'Voice input stopped', 'Nothing was heard in 12 seconds. Tap the mic and try again.'); }, 12000);
+    rec.onend = () => { clearTimeout(guard); voiceRec = null; if (btn) btn.classList.remove('is-listening'); };
+    try { rec.start(); } catch (e) { rec.onend(); showToast('error', 'Voice input failed', 'Could not start the microphone.'); }
+}
+(function () {
+    const b = document.getElementById('btnVoiceEntry');
+    if (b && !SpeechRec) b.classList.add('hidden');
+})();
+
 // ================= GLOBAL SEARCH =================
 function openGlobalSearch() {
     const m = document.getElementById('globalSearchModal');

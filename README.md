@@ -36,6 +36,15 @@ card anywhere.
 Settings so every member sees the same thing. The monthly budget counts *every*
 expense in the period, household and personal together.
 
+**Quick add.** The expense form opens on one line: `zomato 480 upi dinner` fills
+the amount, payment method, category and vendor, and leaves `dinner` as the note.
+Category and vendor come first from the household's own ledger (the most frequent
+category for that vendor word), then from category names, so it learns the
+household's habits with no setup.
+
+**Cheap polling.** The expense list carries an ETag; the seven-second refresh
+answers `304` with no body while nothing has changed.
+
 **Phone home screen.** One figure first — remaining budget — with spend, net flow
 and the cap beneath it, a `Today / Weekly / Monthly / Yearly` switch, and a
 swipeable KPI strip. The ledger groups by day with each day's total. Desktop
@@ -161,6 +170,20 @@ files.
 
 ## Security notes
 
+- **Only declared assets are served.** `server.js` serves the files it lists and
+  nothing else; every other path gets the app shell. Before this, `/data/users.json`
+  (every password hash) and `/data/gharkhata.json` (every household's ledger) were
+  one unauthenticated GET away, on the production URL too, because `vercel.json`
+  bundles `data/` into the function.
+- **Security headers on every response:** a Content-Security-Policy that pins the
+  script, style and font origins and forbids framing, plus `nosniff`,
+  `X-Frame-Options`, `Referrer-Policy` and, in production, HSTS. The policy keeps
+  `'unsafe-inline'` for scripts because the JS-rendered templates still use
+  `onclick`; moving those to `data-click` would let it go.
+- **Sign-in is throttled:** ten failures for one username from one address in
+  fifteen minutes answer `429` with `Retry-After`. The counter is in memory, so
+  on serverless it is per instance.
+- The session cookie carries `Secure` in production.
 - Passwords are hashed with **scrypt** and a per-user salt; verification is
   constant-time.
 - Any signed-in user can change their own password from Master Settings. The
@@ -201,6 +224,7 @@ afterwards.
 | `test_password_suite.js` | authentication, password change, session invalidation |
 | `test_notifications_suite.js` | household notifications, reminder windows |
 | `test_permissions_suite.js` | the permission registry, per-user overrides, closed authorization gaps |
+| `test_hardening_suite.js` | static allowlist, security headers, sign-in throttle, expense-list ETag |
 
 `run_audit.sh` drives a real browser at 390×844 with touch emulation, checking
 tap targets, overflow at six phone widths, theme coverage across every tab, and

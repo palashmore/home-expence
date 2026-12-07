@@ -59,6 +59,7 @@ function getCurrentPeriod() {
 
 // Global Application State
 let expenses = [];
+let expensesEtag = { hId: null, tag: null };
 let authToken = (typeof localStorage !== 'undefined' ? localStorage.getItem("household_auth_token") : "") || "";
 let currentSelectedReceiptBase64 = null;
 let trendGranularity = "monthly"; // "monthly" or "quarterly"
@@ -1447,15 +1448,23 @@ async function loadData(silent = false) {
             ? getActiveHouseholdId() 
             : ((currentSessionUser && currentSessionUser.householdId) || 'H001');
 
+        const headers = {
+            ...getAuthHeaders(),
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'Pragma': 'no-cache'
+        };
+        // Unchanged since the last poll comes back as an empty 304 rather than the whole ledger.
+        if (expensesEtag.tag && expensesEtag.hId === activeHId && expenses.length > 0) headers['If-None-Match'] = expensesEtag.tag;
         const res = await fetch(`/api/expenses?householdId=${encodeURIComponent(activeHId)}&_t=${Date.now()}`, {
             method: "GET",
-            headers: {
-                ...getAuthHeaders(),
-                'Cache-Control': 'no-cache, no-store, must-revalidate',
-                'Pragma': 'no-cache'
-            },
+            headers,
             cache: 'no-store'
         });
+        if (res.status === 304) {
+            updateSyncBadge("Online & Synced", "emerald");
+            return;
+        }
+        expensesEtag = { hId: activeHId, tag: res.headers.get('ETag') };
 
         const result = await res.json();
         if (result.success && Array.isArray(result.data)) {
@@ -5190,6 +5199,65 @@ function closeExpenseModal() {
     if (modal) modal.classList.add("hidden");
     window.currentEditingItem = null;
     currentSelectedReceiptBase64 = null;
+}
+
+// Quick add: one line such as "zomato 480 upi dinner" fills amount, payment
+// method, category and vendor. Category and vendor come first from this
+// household's own ledger (the most frequent category for that vendor word),
+// then from category names, so it learns the household's habits with no setup.
+function parseQuickAdd(text) {
+    const tokens = String(text || '').toLowerCase().split(/\s+/).filter(Boolean);
+    const out = { amount: null, paymentMethod: null, category: null, paidTo: null, notes: [] };
+    const methodOptions = Array.from(document.getElementById('inputPaymentMethod')?.options || []).map(o => o.value).filter(Boolean);
+    const catOptions = Array.from(document.getElementById('inputCategory')?.options || []).map(o => o.value).filter(v => v && v !== '__NEW_CAT__');
+    const METHOD_ALIASES = { upi: 'upi', gpay: 'upi', phonepe: 'upi', paytm: 'upi', cash: 'cash', card: 'card', credit: 'card', debit: 'card', netbanking: 'bank', neft: 'bank', imps: 'bank' };
+    const findOption = (list, word) => list.find(v => v.toLowerCase().includes(word)) || null;
+    for (const raw of tokens) {
+        const t = raw.replace(/^(rs\.?|₹|inr)/, '').replace(/(rs|₹|\/-)$/, '');
+        if (out.amount === null && /^\d+(\.\d{1,2})?$/.test(t)) { out.amount = Number(t); continue; }
+        if (!out.paymentMethod) {
+            const m = (METHOD_ALIASES[t] && findOption(methodOptions, METHOD_ALIASES[t])) || (t.length >= 4 && findOption(methodOptions, t));
+            if (m) { out.paymentMethod = m; continue; }
+        }
+        out.notes.push(raw);
+    }
+    for (const word of out.notes) {
+        if (word.length < 3) continue;
+        const seen = new Map();
+        for (const e of expenses) {
+            const vendor = String(e.paidTo || e.vendor || '').trim();
+            if (e.isDeleted || !vendor || !vendor.toLowerCase().includes(word)) continue;
+            const k = `${e.category || ''}\u0000${vendor}`;
+            seen.set(k, (seen.get(k) || 0) + 1);
+        }
+        const best = [...seen.entries()].sort((a, b) => b[1] - a[1])[0];
+        if (best) {
+            [out.category, out.paidTo] = best[0].split('\u0000');
+            if (!catOptions.includes(out.category)) out.category = null;
+            out.notes = out.notes.filter(w => w !== word);
+            break;
+        }
+    }
+    if (!out.category) {
+        for (const word of out.notes) {
+            const c = word.length >= 3 && catOptions.find(v => v.toLowerCase().split(/[^a-z]+/).includes(word));
+            if (c) { out.category = c; out.notes = out.notes.filter(w => w !== word); break; }
+        }
+    }
+    if (!out.paidTo && out.notes.length) {
+        out.paidTo = out.notes[0].charAt(0).toUpperCase() + out.notes[0].slice(1);
+        out.notes = out.notes.slice(1);
+    }
+    return out;
+}
+
+function applyQuickAddText(text) {
+    const q = parseQuickAdd(text);
+    if (q.amount !== null) document.getElementById('inputAmount').value = q.amount;
+    if (q.paymentMethod) document.getElementById('inputPaymentMethod').value = q.paymentMethod;
+    if (q.category) selectQuickCategory(q.category);
+    if (q.paidTo) document.getElementById('inputPaidTo').value = q.paidTo;
+    document.getElementById('inputNotes').value = q.notes.join(' ');
 }
 
 function onCategoryChange() {

@@ -3119,9 +3119,14 @@
                 <div class="p-4 sm:p-6 space-y-3.5 sm:space-y-4 overflow-y-auto flex-1">
                     <input type="hidden" id="expenseId">
 
-                    <!-- Amount leads. It is the one value that is never already
-                         known and never has a sensible default, and on a phone
-                         the first field is the one under the thumb. -->
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1" for="inputQuickAdd">Quick add</label>
+                        <input type="text" id="inputQuickAdd" data-input="a174" autocomplete="off" placeholder='One line, e.g. "zomato 480 upi dinner"'
+                               class="w-full px-3 py-2 bg-indigo-50/50 border border-indigo-200 rounded-xl text-sm font-medium focus:border-indigo-500 focus:bg-white transition">
+                    </div>
+
+                    <!-- Amount next. It is the one value that is never already
+                         known and never has a sensible default. -->
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1" for="inputAmount">Amount (₹)</label>
                         <div class="relative">
@@ -4283,10 +4288,10 @@
 
     <!-- Core Application Logic -->
     </template>
-    <script src="tracker_app.js?v=5.6.0"></script>
-    <script src="advance_modules.js?v=5.6.0"></script>
-    <script src="ui_actions.js?v=5.6.0"></script>
-    <script src="dashboard_ui.js?v=5.6.0"></script>
-    <script src="modal_ui.js?v=5.6.0"></script>
+    <script src="tracker_app.js?v=5.7.0"></script>
+    <script src="advance_modules.js?v=5.7.0"></script>
+    <script src="ui_actions.js?v=5.7.0"></script>
+    <script src="dashboard_ui.js?v=5.7.0"></script>
+    <script src="modal_ui.js?v=5.7.0"></script>
 </body>
 </html>

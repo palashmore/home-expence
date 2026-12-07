@@ -3,6 +3,7 @@
 const { authenticateRequest, sessionCan } = require('./auth');
 const { PERMISSIONS: P } = require('./_permissions');
 const storage = require('./_storage');
+const crypto = require('crypto');
 const notifications = require('./notifications');
 
 module.exports = async function handler(req, res) {
@@ -66,12 +67,17 @@ module.exports = async function handler(req, res) {
             }
 
             const expenses = await storage.getHouseholdExpenses(householdId, false, true);
-            return res.status(200).json({
-                success: true,
-                householdId: householdId,
-                count: expenses.length,
-                data: expenses
-            });
+            const payload = JSON.stringify({ success: true, householdId, count: expenses.length, data: expenses });
+            // The client polls every 7 seconds; an unchanged ledger is an empty 304
+            // instead of the whole list.
+            const etag = 'W/"' + crypto.createHash('sha1').update(payload).digest('base64url') + '"';
+            res.setHeader('ETag', etag);
+            if (req.headers['if-none-match'] === etag) {
+                res.statusCode = 304;
+                return res.end();
+            }
+            res.statusCode = 200;
+            return res.end(payload);
         }
 
         // POST / PUT: Create or Edit Expense in the authenticated household

@@ -100,6 +100,35 @@ function createSignature(payloadStr) {
     return crypto.createHmac('sha256', JWT_SECRET).update(payloadStr).digest('hex');
 }
 
+// Sign-in throttle: 10 failures for one username from one address inside 15
+// minutes, then 429 until the window passes. A success clears the count.
+// shortcut: in-memory, so per serverless instance and gone on a cold start; move it into the store if brute force shows up in the logs
+const LOGIN_MAX_FAILURES = 10;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const loginFailures = new Map();
+function clientIp(req) {
+    const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    return fwd || (req.socket && req.socket.remoteAddress) || 'unknown';
+}
+function loginBlockedMs(key) {
+    const hit = loginFailures.get(key);
+    if (!hit) return 0;
+    const left = hit.first + LOGIN_WINDOW_MS - Date.now();
+    if (left <= 0) { loginFailures.delete(key); return 0; }
+    return hit.count >= LOGIN_MAX_FAILURES ? left : 0;
+}
+function recordLoginFailure(key) {
+    const now = Date.now();
+    const hit = loginFailures.get(key);
+    if (!hit || now - hit.first > LOGIN_WINDOW_MS) loginFailures.set(key, { first: now, count: 1 });
+    else hit.count++;
+    if (loginFailures.size > 5000) {
+        for (const [k, v] of loginFailures) if (now - v.first > LOGIN_WINDOW_MS) loginFailures.delete(k);
+    }
+}
+
+const SECURE_COOKIE = (process.env.NODE_ENV === 'production' || !!process.env.VERCEL) ? '; Secure' : '';
+
 function generateSessionToken(user, household) {
     const payload = JSON.stringify({
         userId: user.userId,
@@ -421,8 +450,16 @@ module.exports = async function handler(req, res) {
                     return res.status(400).json({ success: false, error: "Username and password are required." });
                 }
 
+                const throttleKey = `${username}|${clientIp(req)}`;
+                const blockedMs = loginBlockedMs(throttleKey);
+                if (blockedMs > 0) {
+                    res.setHeader('Retry-After', String(Math.ceil(blockedMs / 1000)));
+                    return res.status(429).json({ success: false, error: `Too many failed sign-in attempts. Try again in ${Math.ceil(blockedMs / 60000)} minute(s).` });
+                }
+
                 const user = storage.getUserByUsernameOrEmail(username);
                 if (!user || user.status !== 'active') {
+                    recordLoginFailure(throttleKey);
                     return res.status(401).json({ success: false, error: "Invalid username or password." });
                 }
 
@@ -444,14 +481,16 @@ module.exports = async function handler(req, res) {
                 const isValidPassword = verifyPassword(password, user.passwordHash);
 
                 if (!isValidPassword) {
+                    recordLoginFailure(throttleKey);
                     return res.status(401).json({ success: false, error: "Invalid username or password." });
                 }
+                loginFailures.delete(throttleKey);
 
                 const household = storage.getHouseholdById(user.householdId);
                 const token = generateSessionToken(user, household);
 
                 // Set HttpOnly cookie for session security
-                res.setHeader('Set-Cookie', `household_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 24 * 3600}`);
+                res.setHeader('Set-Cookie', `household_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 24 * 3600}${SECURE_COOKIE}`);
 
                 return res.status(200).json({
                     success: true,
@@ -555,7 +594,7 @@ module.exports = async function handler(req, res) {
 
             // 2. SIGN OUT ACTION
             if (action === 'logout') {
-                res.setHeader('Set-Cookie', 'household_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT');
+                res.setHeader('Set-Cookie', 'household_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT' + SECURE_COOKIE);
                 return res.status(200).json({
                     success: true,
                     message: "Signed out successfully."

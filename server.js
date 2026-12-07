@@ -2,7 +2,6 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const url = require('url');
 
 const PORT = process.env.PORT || 8000;
 
@@ -24,9 +23,6 @@ const mimeTypes = {
     '.css': 'text/css',
     '.json': 'application/json',
     '.webmanifest': 'application/manifest+json',
-    '.js': 'text/javascript',
-    '.css': 'text/css',
-    '.json': 'application/json',
     '.png': 'image/png',
     '.jpg': 'image/jpeg',
     '.svg': 'image/svg+xml',
@@ -66,12 +62,40 @@ for (const f of staticFiles) {
     } catch (e) {}
 }
 
+// Sent on every response, API and static alike. script-src keeps
+// 'unsafe-inline' because the JS-rendered templates still use onclick="..."
+// (renderQuickCategoryChips and friends); the policy still pins which origins
+// may serve script, style and fonts, and forbids framing.
+const IS_PRODUCTION = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
+const CSP = [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com",
+    "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com",
+    "font-src 'self' data: https://cdnjs.cloudflare.com https://fonts.gstatic.com",
+    "img-src 'self' data: blob: https:",
+    "connect-src 'self'",
+    "worker-src 'self'",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "object-src 'none'"
+].join('; ');
+function setSecurityHeaders(res) {
+    res.setHeader('Content-Security-Policy', CSP);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'geolocation=(), microphone=()');
+    if (IS_PRODUCTION) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+}
+
 const handler = async (req, res) => {
-    const parsedUrl = url.parse(req.url, true);
+    const parsedUrl = new URL(req.url, 'http://localhost');
     const pathname = parsedUrl.pathname;
+    setSecurityHeaders(res);
 
     const processRequest = async () => {
-        if (!req.query) req.query = parsedUrl.query;
+        if (!req.query) req.query = Object.fromEntries(parsedUrl.searchParams);
 
         // Mock Serverless Response object methods if not present
         if (!res.status) {
@@ -123,67 +147,27 @@ const handler = async (req, res) => {
             return await cronDigestHandler(req, res);
         }
 
-        // Serve Static Files: Prioritize fresh disk read, fallback to staticCache
-        const cleanPath = pathname === '/' ? 'index.html' : pathname.replace(/^\//, '');
-        const baseDir = fs.existsSync(path.join(process.cwd(), 'index.html')) ? process.cwd() : __dirname;
-        const filePath = path.join(baseDir, cleanPath);
+        // Static files come from the allowlist only. Anything else - data/, api/,
+        // tests, dotfiles, '..' - gets the SPA shell, never the file. data/ is
+        // bundled into the function (vercel.json includeFiles), so without this
+        // every household's ledger and users.json were one GET away.
+        const requested = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+        const cleanPath = staticFiles.includes(requested) ? requested : 'index.html';
         const ext = path.extname(cleanPath).toLowerCase();
-
-        if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-            try {
-                const liveContent = fs.readFileSync(filePath);
-                res.writeHead(200, {
-                    'Content-Type': mimeTypes[ext] || 'application/octet-stream',
-                    'Cache-Control': 'no-cache, no-store, must-revalidate',
-                    'Pragma': 'no-cache',
-                    'Expires': '0'
-                });
-                return res.end(liveContent);
-            } catch (e) {}
+        const baseDir = fs.existsSync(path.join(process.cwd(), 'index.html')) ? process.cwd() : __dirname;
+        let content = null;
+        try { content = fs.readFileSync(path.join(baseDir, cleanPath)); } catch (e) { content = staticCache[cleanPath] || null; }
+        if (!content) {
+            res.writeHead(500);
+            return res.end('Server Error loading index.html');
         }
-
-        if (staticCache[cleanPath]) {
-            res.writeHead(200, {
-                'Content-Type': mimeTypes[ext] || 'application/octet-stream',
-                'Cache-Control': 'no-cache, no-store, must-revalidate',
-                'Pragma': 'no-cache',
-                'Expires': '0'
-            });
-            return res.end(staticCache[cleanPath]);
-        }
-
-        fs.readFile(filePath, (err, content) => {
-            if (err) {
-                // If not found, fallback to cached index.html
-                if (staticCache['index.html']) {
-                    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-                    return res.end(staticCache['index.html']);
-                }
-                if (err.code === 'ENOENT') {
-                    // Fallback to index.html for SPA routes
-                    fs.readFile(path.join(baseDir, 'index.html'), (e, indexContent) => {
-                        if (e) {
-                            res.writeHead(500);
-                            res.end('Server Error loading index.html');
-                        } else {
-                            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-                            res.end(indexContent, 'utf-8');
-                        }
-                    });
-                } else {
-                    res.writeHead(500);
-                    res.end(`Server Error: ${err.code}`);
-                }
-            } else {
-                res.writeHead(200, {
-                    'Content-Type': mimeTypes[ext] || 'application/octet-stream',
-                    'Cache-Control': 'no-cache, no-store, must-revalidate',
-                    'Pragma': 'no-cache',
-                    'Expires': '0'
-                });
-                res.end(content, 'utf-8');
-            }
+        res.writeHead(200, {
+            'Content-Type': (mimeTypes[ext] || 'application/octet-stream') + (ext === '.html' ? '; charset=utf-8' : ''),
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'Pragma': 'no-cache',
+            'Expires': '0'
         });
+        return res.end(content);
     };
 
     if (req.body !== undefined) {

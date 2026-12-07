@@ -188,6 +188,8 @@
         a173: function (event) { openAddAccountFromSwitcher(); },
         a174: function (event) { applyQuickAddText(this.value); },
         a175: function (event) { addStaffAdvance(event); },
+        a176: function (event) { closeVendorProfile(); },
+        a177: function (event) { openVendorProfile(this.textContent); },
     };
 
     // A click lands on the icon inside a button, not on the button, so the

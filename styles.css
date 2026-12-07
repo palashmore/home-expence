@@ -3108,6 +3108,35 @@ html:is([data-dash-design="new"], [data-dash-design="minimal"], [data-dash-desig
 .dn-morebtn { display: none; }
 
 /* insights */
+/* Spend intelligence: what changed, subscriptions, vendor profile. Shared by
+   the classic dashboard and the new designs, so only semantic tokens. */
+.si-card { background: var(--surface-2); border: 1px solid var(--line-1); border-radius: var(--r-md); padding: .85rem 1rem; }
+.si-card + .si-card { margin-top: .75rem; }
+.si-title { font-size: .6875rem; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); font-weight: var(--fw-heading); margin-bottom: .25rem; }
+.si-sub, .si-meta, .si-empty { font-size: var(--fs-xs); color: var(--ink-3); }
+.si-gap { margin-top: .6rem; }
+.si-list { list-style: none; margin: .35rem 0 0; padding: 0; }
+.si-row { padding: .45rem 0; border-top: 1px solid var(--line-1); }
+.si-row-head { display: flex; justify-content: space-between; gap: .5rem; font-size: var(--fs-sm); font-weight: var(--fw-heading); color: var(--ink-2); min-width: 0; }
+.si-row-head span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.si-row-head strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.si-up { color: var(--sem-danger); }
+.si-down { color: var(--sem-success); }
+.si-vendors { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .7rem; margin-top: .1rem; font-size: var(--fs-xs); color: var(--ink-3); }
+.si-vendors em { font-style: normal; margin-left: -.45rem; }
+.si-vendor { color: var(--brand-600); font-weight: var(--fw-heading); text-decoration: underline dotted; text-underline-offset: 2px; min-height: 44px; padding: 0 .1rem; }
+.si-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin-top: .1rem; }
+.si-btn { min-height: 44px; padding: 0 .8rem; border-radius: 999px; font-size: var(--fs-xs); font-weight: var(--fw-heading); background: var(--brand-600); color: #fff; }
+.si-btn-quiet { background: transparent; color: var(--ink-3); border: 1px solid var(--line-1); }
+.si-stat { background: var(--surface-2); border: 1px solid var(--line-1); border-radius: var(--r-md); padding: .5rem .7rem; min-width: 0; }
+.si-stat span { display: block; font-size: .6875rem; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); font-weight: var(--fw-heading); }
+.si-stat strong { display: block; font-size: var(--fs-sm); color: var(--ink-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.si-month { display: grid; grid-template-columns: 3.4rem 1fr auto; align-items: center; gap: .5rem; font-size: var(--fs-xs); color: var(--ink-2); }
+.si-track { height: .45rem; border-radius: 999px; background: var(--line-1); overflow: hidden; }
+.si-fill { height: 100%; background: var(--brand-600); border-radius: 999px; }
+button.si-recent { display: flex; justify-content: space-between; gap: .5rem; width: 100%; min-height: 44px; align-items: center; text-align: left; font-size: var(--fs-xs); color: var(--ink-2); }
+.si-recent strong { white-space: nowrap; }
+
 .dn-insights { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .5rem; }
 .dn-ins { min-width: 0; padding: .6rem .8rem; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line-1); }
 .dn-ins span { display: block; font-size: .6875rem; color: var(--ink-3); font-weight: var(--fw-heading); text-transform: uppercase; letter-spacing: .04em; }

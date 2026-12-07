@@ -15,12 +15,12 @@
 
     // ------------------------------------------------------------------ prefs
     const SECTION_KEYS = [
-        'kpi', 'insights',
+        'kpi', 'insights', 'changes',
         'chart-category', 'chart-family', 'chart-trend', 'chart-payment',
         'bills', 'reimbursement', 'staff', 'top', 'recent', 'timeline'
     ];
     const SECTION_LABELS = {
-        'kpi': 'Key figures', 'insights': 'Financial insights',
+        'kpi': 'Key figures', 'insights': 'Financial insights', 'changes': 'What changed and subscriptions',
         'chart-category': 'Spending by category', 'chart-family': 'Spending by family member',
         'chart-trend': 'Monthly cash-flow trend', 'chart-payment': 'Payment methods',
         'bills': 'Upcoming bills', 'reimbursement': 'Who owes whom', 'staff': 'Staff payments',
@@ -216,6 +216,7 @@
         new: () => '<div class="dn-grid">'
             + section('chart-category', 'Where the money goes', '<div id="dnCategory"></div>', 'dn-span-5')
             + section('chart-trend', 'Cash flow this year', '<div id="dnTrend"></div>', 'dn-span-7')
+            + section('changes', 'What changed', '<div id="dnChanges"></div>', 'dn-span-12')
             + section('bills', 'Upcoming bills', '<div id="dnBills"></div>', 'dn-span-4')
             + section('chart-payment', 'Payment methods', '<div id="dnPayment"></div>', 'dn-span-4')
             + fold('chart-family', 'Spending by family member', 'dnFamily', 'dn-span-4')
@@ -233,6 +234,7 @@
         analytics: () => insightsHtml()
             + '<div class="dn-grid">'
             + section('chart-trend', 'Cash flow this year', '<div id="dnTrend"></div>', 'dn-span-12 dn-tall')
+            + section('changes', 'What changed', '<div id="dnChanges"></div>', 'dn-span-12')
             + section('chart-category', 'Where the money goes', '<div id="dnCategory"></div>', 'dn-span-6')
             + section('chart-payment', 'Payment methods', '<div id="dnPayment"></div>', 'dn-span-6')
             + fold('chart-family', 'Spending by family member', 'dnFamily', 'dn-span-6')
@@ -246,6 +248,7 @@
                 + '<button type="button" class="dn-link" data-dn-go="expenses">See all expenses</button>', 'dn-span-8')
             + '<div class="dn-aside dn-span-4">'
             + section('bills', 'Upcoming bills', '<div id="dnBills"></div>')
+            + section('changes', 'What changed', '<div id="dnChanges"></div>')
             + section('chart-category', 'Where the money goes', '<div id="dnCategory"></div>')
             + fold('reimbursement', 'Who owes whom', 'dnReimb')
             + fold('staff', 'Staff payments', 'dnStaff')
@@ -375,6 +378,14 @@
         ];
         $d('dnInsights').innerHTML = items.map(i =>
             '<div class="dn-ins"><span>' + esc(i[0]) + '</span><strong data-tone="' + i[2] + '">' + esc(i[1]) + '</strong></div>').join('');
+    }
+
+    // Same markup as the classic dashboard; the sums are in spend_intel.js.
+    function renderChanges() {
+        const el = $('dnChanges');
+        if (!el) return;
+        const html = window.spendIntelHtml ? window.spendIntelHtml() : '';
+        el.innerHTML = html || emptyLine('Pick a month to compare it with the one before.');
     }
 
     function shareRows(g, max) {
@@ -537,6 +548,7 @@
         renderHero(p);
         renderKpis();
         renderInsights(list, bills);
+        renderChanges();
         renderCategory(list);
         renderFamily(list);
         renderPayment(list);

@@ -2871,6 +2871,7 @@ function renderDashboard(filtered) {
 
     // 5. Generate Dynamic Data-Backed Insights & Alerts (Requirement 19, 52)
     renderFinancialInsights(activeExpenseItems, totalDisplaySpent, totalIncome, netCashFlow);
+    renderSpendIntelligence();
 
     // 6. Visualizations
     const visualData = isCombinedMode
@@ -2932,6 +2933,131 @@ function renderDashboard(filtered) {
 }
 
 // ================= FINANCIAL INSIGHTS & SMART ALERTS =================
+// ================= SPEND INTELLIGENCE =================
+// What changed month over month, vendor profiles and subscription detection.
+// The sums live in spend_intel.js; this is the markup, shared by the classic
+// dashboard (#spendIntelContainer) and the new designs (#dnChanges).
+function dismissedSubscriptionsKey() { return `gharkhata_dismissed_subs_${getActiveHouseholdId()}`; }
+function getDismissedSubscriptions() {
+    try { return JSON.parse(localStorage.getItem(dismissedSubscriptionsKey()) || '[]'); } catch (e) { return []; }
+}
+function dashboardScopedExpenses() {
+    const mode = getDashboardMode();
+    return (expenses || []).filter(i => mode === 'combined' ? true : (mode === 'personal' ? isPersonalExpense(i) : !isPersonalExpense(i)));
+}
+function vendorButton(name) {
+    return `<button type="button" class="si-vendor" onclick="openVendorProfile(${escapeHtml(JSON.stringify(name))})">${escapeHtml(name)}</button>`;
+}
+function monthKeyLabel(key) {
+    const [y, m] = String(key).split('-');
+    return `${MONTHS[Number(m) - 1] || m} ${y}`;
+}
+
+function spendIntelHtml() {
+    if (!window.SpendIntel) return '';
+    const parts = [];
+    const scoped = dashboardScopedExpenses();
+    const inr = (n) => formatINR(Math.round(n));
+
+    if (dashboardFilters.month !== 'all' && dashboardFilters.year !== 'all') {
+        const curKey = `${dashboardFilters.year}-${String(MONTHS.indexOf(dashboardFilters.month) + 1).padStart(2, '0')}`;
+        const c = SpendIntel.whatChanged(scoped, curKey, null, isIncomeItem);
+        if (c.curTotal > 0 || c.prevTotal > 0) {
+            const diff = c.curTotal - c.prevTotal;
+            const ups = c.up.map(r => `<li class="si-row">
+                <div class="si-row-head"><span>${escapeHtml(r.category)}</span><strong class="si-up">+${inr(r.delta)}</strong></div>
+                ${r.vendors.length ? `<div class="si-vendors">${r.vendors.map(v => vendorButton(v.vendor) + `<em>+${inr(v.delta)}</em>`).join('')}</div>` : ''}
+            </li>`).join('');
+            const downs = c.down.map(r => `<li class="si-row"><div class="si-row-head"><span>${escapeHtml(r.category)}</span><strong class="si-down">-${inr(Math.abs(r.delta))}</strong></div></li>`).join('');
+            parts.push(`<section class="si-card" aria-label="What changed">
+                <h4 class="si-title">What changed vs ${escapeHtml(monthKeyLabel(c.prevKey))}</h4>
+                <p class="si-sub">${diff >= 0 ? 'Up' : 'Down'} ${inr(Math.abs(diff))} overall · ${inr(c.curTotal)} vs ${inr(c.prevTotal)}</p>
+                ${ups ? `<ul class="si-list">${ups}</ul>` : '<p class="si-empty">No category spent more than last month.</p>'}
+                ${downs ? `<p class="si-sub si-gap">Lower than last month</p><ul class="si-list">${downs}</ul>` : ''}
+            </section>`);
+        }
+    }
+
+    const dismissed = getDismissedSubscriptions();
+    const subs = SpendIntel.subscriptions(expenses || [], {
+        bills: getConfiguredBills(), excludeCategories: Array.from(getStaffCategorySet()), isIncome: isIncomeItem
+    }).filter(s => !dismissed.includes(`${s.vendor.toLowerCase()}|${s.amount}`));
+    if (subs.length) {
+        const canAdd = hasPermission('bill.manage');
+        const rows = subs.map(s => `<li class="si-row">
+            <div class="si-row-head"><span>${vendorButton(s.vendor)} · ${formatINR(s.amount)} a month</span><strong>${formatINR(s.yearly)}/yr</strong></div>
+            <div class="si-actions">
+                <span class="si-meta">${s.months.length} of the last 6 months · around day ${s.dueDay}</span>
+                ${canAdd ? `<button type="button" class="si-btn" onclick="addSubscriptionAsBill(${escapeHtml(JSON.stringify(s))})">Add as bill</button>` : ''}
+                <button type="button" class="si-btn si-btn-quiet" onclick="dismissSubscription(${escapeHtml(JSON.stringify(s.vendor))}, ${Number(s.amount)})">Not a subscription</button>
+            </div>
+        </li>`).join('');
+        parts.push(`<section class="si-card" aria-label="Possible subscriptions">
+            <h4 class="si-title">Looks like a subscription</h4>
+            <p class="si-sub">The same amount to the same vendor in three or more of the last six months, and not in your bills list.</p>
+            <ul class="si-list">${rows}</ul>
+        </section>`);
+    }
+    return parts.join('');
+}
+window.spendIntelHtml = spendIntelHtml;
+
+function renderSpendIntelligence() {
+    const host = document.getElementById('spendIntelContainer');
+    if (host) host.innerHTML = spendIntelHtml();
+}
+
+async function addSubscriptionAsBill(s) {
+    if (!window.saveMasterConfig || !s) return;
+    const bills = Array.isArray(window.masterConfig && window.masterConfig.recurringBills) ? [...window.masterConfig.recurringBills] : [];
+    bills.push({
+        id: `bill-${Date.now()}`, name: s.vendor, category: s.category || 'Shopping & Miscellaneous', icon: '🔁',
+        dueDay: Math.min(28, Math.max(1, Number(s.dueDay) || 1)),
+        approxAmount: s.amount, budgetedAmount: s.amount, autoPost: false
+    });
+    const ok = await window.saveMasterConfig({ recurringBills: bills });
+    if (ok) {
+        showToast('success', 'Bill added', `${s.vendor} now gets reminders before day ${Math.min(28, Number(s.dueDay) || 1)}.`);
+        renderAllViews();
+    }
+}
+function dismissSubscription(vendor, amount) {
+    const list = getDismissedSubscriptions();
+    list.push(`${String(vendor).toLowerCase()}|${Number(amount)}`);
+    try { localStorage.setItem(dismissedSubscriptionsKey(), JSON.stringify(list)); } catch (e) {}
+    renderAllViews();
+}
+
+function openVendorProfile(name) {
+    const vendor = String(name || '').trim();
+    if (!window.SpendIntel || !vendor || vendor === '-') return;
+    const modal = document.getElementById('vendorProfileModal');
+    if (!modal) return;
+    const p = SpendIntel.vendorProfile(expenses || [], vendor, isIncomeItem);
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    set('vendorProfileName', p.vendor);
+    set('vendorProfileTotal', formatINR(Math.round(p.total)));
+    set('vendorProfileCount', `${p.count} ${p.count === 1 ? 'payment' : 'payments'}`);
+    set('vendorProfileAvg', formatINR(Math.round(p.average)));
+    set('vendorProfileFreq', !p.count ? '-' : (p.perMonth >= 0.95
+        ? `${p.perMonth.toFixed(1).replace(/\.0$/, '')}× a month`
+        : `every ${Math.round(1 / Math.max(p.perMonth, 0.01))} months`));
+    set('vendorProfileLast', p.last ? formatDisplayDate(p.last) : '-');
+    set('vendorProfileCategory', p.topCategory || '-');
+    const max = Math.max(1, ...p.months.map(m => m.total));
+    document.getElementById('vendorProfileMonths').innerHTML = p.months.length
+        ? p.months.map(m => `<div class="si-month"><span>${escapeHtml(monthKeyLabel(m.key).replace(/^(\w{3})\w* (\d{2})(\d{2})$/, '$1 $3'))}</span><div class="si-track"><div class="si-fill" style="width:${Math.round(m.total / max * 100)}%"></div></div><strong>${formatINR(Math.round(m.total))}</strong></div>`).join('')
+        : '<p class="si-empty">No payments recorded for this vendor.</p>';
+    document.getElementById('vendorProfileRecent').innerHTML = p.recent.map(e =>
+        `<button type="button" class="si-recent tap-exempt" onclick="openTransactionDetailModal(${escapeHtml(JSON.stringify(e.id))})"><span>${escapeHtml(formatDisplayDate(e.date))} · ${escapeHtml(e.category || '')}</span><strong>${formatINR(e.amount)}</strong></button>`
+    ).join('') || '<p class="si-empty">Nothing yet.</p>';
+    modal.classList.remove('hidden');
+}
+function closeVendorProfile() {
+    const modal = document.getElementById('vendorProfileModal');
+    if (modal) modal.classList.add('hidden');
+}
+
 function renderFinancialInsights(filtered, totalSpent, totalIncome, netCashFlow) {
     const container = document.getElementById("financialInsightsContainer");
     if (!container) return;

@@ -61,6 +61,22 @@ calculation recovers the instalment (or the whole balance) from that month's
 pay, shows what is still outstanding, carries it on the WhatsApp voucher, and
 records the recovered amount against the month so history stays honest.
 
+**What changed.** With a month selected, the dashboard names the three
+categories that grew most since the previous month and the vendors behind each
+rise, plus the three that fell. The sums live in `spend_intel.js`, a pure
+module shared by the classic and new dashboard designs.
+
+**Vendor profiles.** Tap any vendor name on the dashboard, or the vendor on a
+transaction, to see total spend, number of payments, average ticket, how often
+you pay them, the last payment, the usual category, a month-by-month bar and
+the latest payments.
+
+**Subscription detection.** The same rounded amount to the same vendor in three
+or more of the last six months, not already a configured bill and not staff
+pay, is listed as a likely subscription with its yearly cost and usual day.
+"Add as bill" (needs `bill.manage`) puts it in the bills list so reminders and
+auto-post apply; "Not a subscription" hides it on that device.
+
 **Cheap polling.** The expense list carries an ETag; the seven-second refresh
 answers `304` with no body while nothing has changed.
 
@@ -245,6 +261,7 @@ afterwards.
 | `test_permissions_suite.js` | the permission registry, per-user overrides, closed authorization gaps |
 | `test_hardening_suite.js` | static allowlist, security headers, sign-in throttle, expense-list ETag |
 | `test_v3_features_suite.js` | bill auto-post, category budget alerts, staff advance ledger |
+| `test_spend_intel_suite.js` | month-over-month changes, vendor profiles, subscription detection (pure, no server) |
 
 `run_audit.sh` drives a real browser at 390×844 with touch emulation, checking
 tap targets, overflow at six phone widths, theme coverage across every tab, and

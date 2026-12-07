@@ -914,6 +914,7 @@
 
             <!-- Contextual Data-Backed Financial Insights & Alerts -->
             <div id="financialInsightsContainer" class="space-y-2"></div>
+            <div id="spendIntelContainer" class="space-y-3"></div>
             <div id="staffPaymentAlertContainer"></div>
 
             <!-- Smart Anomaly & Duplicate Detection Alert Banner -->
@@ -3287,6 +3288,40 @@
     </div>
 
     <!-- ================= MODAL 2: TRANSACTION DETAIL VIEW ================= -->
+    <!-- Vendor profile: everything paid to one vendor, opened from a vendor
+         name on the dashboard or from the transaction detail. -->
+    <div id="vendorProfileModal" class="modal-backdrop fixed inset-0 z-[60] hidden flex items-center justify-center p-2 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="vendorProfileModalTitle">
+        <div class="modal-content glass-card bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full max-h-[92vh] flex flex-col overflow-hidden">
+            <div class="bg-slate-900 text-white px-4 py-3 sm:px-6 sm:py-4 flex justify-between items-center shrink-0 gap-2">
+                <h3 class="text-sm font-bold text-white flex items-center min-w-0" id="vendorProfileModalTitle">
+                    <svg class="ic text-indigo-400 mr-2 shrink-0" aria-hidden="true"><use href="#i-shopping-bag"></use></svg>
+                    <span id="vendorProfileName" class="truncate">Vendor</span>
+                </h3>
+                <button data-click="a176" class="text-slate-400 hover:text-white transition min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0" aria-label="Close">
+                    <svg class="ic text-lg" aria-hidden="true"><use href="#i-x"></use></svg>
+                </button>
+            </div>
+            <div class="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1 text-xs">
+                <div class="grid grid-cols-2 gap-2">
+                    <div class="si-stat"><span>Total spent</span><strong id="vendorProfileTotal">₹0</strong></div>
+                    <div class="si-stat"><span>Payments</span><strong id="vendorProfileCount">0</strong></div>
+                    <div class="si-stat"><span>Average ticket</span><strong id="vendorProfileAvg">₹0</strong></div>
+                    <div class="si-stat"><span>Frequency</span><strong id="vendorProfileFreq">-</strong></div>
+                    <div class="si-stat"><span>Last payment</span><strong id="vendorProfileLast">-</strong></div>
+                    <div class="si-stat"><span>Usual category</span><strong id="vendorProfileCategory">-</strong></div>
+                </div>
+                <div>
+                    <h4 class="si-title">By month</h4>
+                    <div id="vendorProfileMonths" class="space-y-1.5"></div>
+                </div>
+                <div>
+                    <h4 class="si-title">Recent payments</h4>
+                    <div id="vendorProfileRecent" class="divide-y divide-slate-100"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div id="transactionDetailModal" class="modal-backdrop fixed inset-0 z-50 hidden flex items-center justify-center p-2 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="transactionDetailModalTitle">
         <div class="modal-content glass-card bg-white rounded-2xl sm:rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full max-h-[92vh] flex flex-col overflow-hidden">
             <div class="bg-slate-900 text-white px-4 py-3 sm:px-6 sm:py-4 flex justify-between items-center shrink-0">
@@ -3312,7 +3347,7 @@
                 <div class="space-y-2 pt-2 border-t border-slate-100 text-xs text-slate-600">
                     <div class="flex justify-between py-1">
                         <span class="font-bold text-slate-400">Paid To / Vendor:</span>
-                        <span id="detailPaidTo" class="font-bold text-slate-800">-</span>
+                        <button type="button" id="detailPaidTo" data-click="a177" class="font-bold text-indigo-700 underline decoration-dotted underline-offset-2 text-right min-h-[44px] max-w-[60%] truncate" title="Open vendor profile">-</button>
                     </div>
                     <div class="flex justify-between py-1">
                         <span class="font-bold text-slate-400">Payment Mode:</span>
@@ -4319,10 +4354,11 @@
 
     <!-- Core Application Logic -->
     </template>
-    <script src="tracker_app.js?v=5.8.0"></script>
-    <script src="advance_modules.js?v=5.8.0"></script>
-    <script src="ui_actions.js?v=5.8.0"></script>
-    <script src="dashboard_ui.js?v=5.8.0"></script>
-    <script src="modal_ui.js?v=5.8.0"></script>
+    <script src="spend_intel.js?v=5.9.0"></script>
+    <script src="tracker_app.js?v=5.9.0"></script>
+    <script src="advance_modules.js?v=5.9.0"></script>
+    <script src="ui_actions.js?v=5.9.0"></script>
+    <script src="dashboard_ui.js?v=5.9.0"></script>
+    <script src="modal_ui.js?v=5.9.0"></script>
 </body>
 </html>

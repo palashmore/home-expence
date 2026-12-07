@@ -34,6 +34,7 @@ const staticCache = {};
 const staticFiles = [
     'index.html',
     'styles.css',
+    'spend_intel.js',
     'tracker_app.js',
     'advance_modules.js',
     'ui_actions.js',

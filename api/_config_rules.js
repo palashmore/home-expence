@@ -37,7 +37,7 @@ function parseDay(raw) {
 // refused rather than stored, so the field cannot become a dumping ground. An
 // empty object clears the preference. Used for the household default (config)
 // and for the per-user preference an administrator assigns (edit_user).
-const DASHBOARD_SECTIONS = ['kpi', 'insights', 'chart-category', 'chart-family', 'chart-trend', 'chart-payment',
+const DASHBOARD_SECTIONS = ['kpi', 'insights', 'changes', 'chart-category', 'chart-family', 'chart-trend', 'chart-payment',
     'bills', 'reimbursement', 'staff', 'top', 'recent', 'timeline'];
 function dashboardUiErrors(ui) {
     const out = [];
